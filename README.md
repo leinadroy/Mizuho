@@ -2,7 +2,7 @@
 
 Monorepo aplikasi **Mizuho**: web Next.js, REST API NestJS, dan database Microsoft SQL Server, semuanya TypeScript.
 
-> Status: **kerangka awal**. Fitur bisnis, login, dan hak akses belum dibuat.
+> Status: **tahap awal**. Sudah ada login, user, dan role dengan hak akses per menu; fitur bisnis belum dibuat.
 
 ## Tech stack
 
@@ -44,7 +44,7 @@ Mizuho/
 │   │       ├── prisma/       # PrismaService + adapter SQL Server
 │   │       └── modules/      # 1 folder per fitur (belum ada)
 │   └── web/                  # Next.js
-│       ├── app/              # halaman (App Router)
+│       ├── app/              # halaman: (app)/ butuh login, login/, logout/
 │       ├── components/ui/    # komponen shadcn/ui
 │       ├── components/data-table/
 │       └── lib/              # apiFetch, listQuery
@@ -83,7 +83,15 @@ ALTER ROLE db_owner ADD MEMBER mizuho_app;
 GO
 ```
 
-Lalu buat tabel dari migrasi yang ada: `npm --prefix apps/api exec prisma migrate deploy`.
+Lalu buat tabel dari migrasi yang ada, dan isi role + admin pertama (setelah `.env` diisi, langkah 2):
+
+```powershell
+npm --prefix apps/api exec prisma migrate deploy
+```
+
+```powershell
+npm --prefix apps/api run db:seed
+```
 
 ### 2. Isi file env
 
@@ -105,6 +113,8 @@ sqlserver://localhost:1433;database=mizuho;user=mizuho_app;password=GANTI;encryp
 
 `trustServerCertificate=true` hanya untuk development.
 
+Isi juga `JWT_SECRET` (string acak minimal 32 karakter) dan `SEED_ADMIN_PASSWORD` (password admin pertama).
+
 ### 3. Install dan jalankan
 
 ```powershell
@@ -121,8 +131,10 @@ npm run dev:web
 
 | URL | Isi |
 |---|---|
-| http://localhost:3001 | Web; halaman awal menampilkan status web, API, dan database |
+| http://localhost:3001 | Web (login dengan user `admin` + `SEED_ADMIN_PASSWORD`); beranda menampilkan status sistem |
 | http://localhost:3001/test | Halaman uji: tambah, cari, sort, dan hapus data tabel `TestItem` |
+| http://localhost:3001/security/users | Kelola user |
+| http://localhost:3001/security/role-access | Atur hak akses role per menu |
 | http://localhost:4000/api/health | Cek API dan koneksi SQL Server |
 | http://localhost:4000/api/docs | Swagger |
 
@@ -142,6 +154,18 @@ npm run dev:web
 | `npm run db:migrate` | Buat dan jalankan migrasi (database baru) |
 | `npm run db:pull` | Ambil struktur dari database yang sudah ada |
 | `npm run db:studio` | Buka Prisma Studio |
+| `npm run db:seed` | Buat role Admin & User dan user admin pertama (aman diulang) |
+
+## Login dan hak akses
+
+- Login di `/login`. API mengembalikan JWT; web menyimpannya di cookie httpOnly `mizuho_token` (tidak bisa dibaca
+  JavaScript). Password disimpan sebagai hash bcrypt.
+- Semua endpoint API butuh login, kecuali yang ditandai `@Public()` (`/auth/login`, `/health`).
+- Hak akses diatur per **key menu** (`packages/shared/src/menu.ts`): **Lihat** dan **Edit**, per role, di
+  **Security → Hak Akses Role**. Role **Admin** selalu punya akses penuh dan tidak bisa dihapus.
+- Sidebar hanya menampilkan menu yang boleh dilihat; API menolak request tanpa hak dengan 403
+  (decorator `@Menu('<key>')`: GET = lihat, selain itu = edit).
+- User yang dinonaktifkan atau dihapus langsung tidak bisa memakai sesinya lagi.
 
 Hentikan dev server sebelum `npm run build` (build menulis ulang `.next` dan `dist`).
 
@@ -149,11 +173,12 @@ Hentikan dev server sebelum `npm run build` (build menulis ulang `.next` dan `di
 
 1. **Database:** tambah model di `apps/api/prisma/schema.prisma` (model PascalCase, field camelCase, `@@map`/`@map`
    ke nama tabel/kolom), lalu `npm run db:migrate`.
-2. **API:** buat `apps/api/src/modules/<fitur>/` berisi `<fitur>.module.ts`, `.controller.ts`, `.service.ts`, dan
-   `dto/`, lalu daftarkan module di `src/app.module.ts`. Endpoint list menerima `ListQueryDto` dan mengembalikan
+2. **Menu & hak akses:** tambah key menu di `packages/shared/src/menu.ts`.
+3. **API:** buat `apps/api/src/modules/<fitur>/` berisi `<fitur>.module.ts`, `.controller.ts`, `.service.ts`, dan
+   `dto/`, beri `@Menu('<key>')` di controller, lalu daftarkan module di `src/app.module.ts`. Endpoint list menerima `ListQueryDto` dan mengembalikan
    `paginated(data, total, query)` → `{ data, total, page, pageSize }`.
-3. **Shared:** type yang dipakai web dan API taruh di `packages/shared/src`, lalu `npm run build:shared`.
-4. **Web:** buat halaman di `apps/web/app/`, ambil data dengan `apiFetch` (`lib/api.ts`), tampilkan dengan
+4. **Shared:** type yang dipakai web dan API taruh di `packages/shared/src`, lalu `npm run build:shared`.
+5. **Web:** buat halaman di `apps/web/app/(app)/` (otomatis butuh login), cek hak dengan `getAccess(key)`, ambil data dengan `apiFetch` (`lib/api.ts`), tampilkan dengan
    `DataTable` (`components/data-table/`) memakai parameter dari `listQuery` (`lib/list-params.ts`).
 
 ## Keamanan

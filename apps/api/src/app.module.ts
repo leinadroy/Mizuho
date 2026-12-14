@@ -3,11 +3,14 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AppController } from './app.controller.js';
 import { SerializeInterceptor } from './common/serialize.interceptor.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { RolesModule } from './modules/roles/roles.module.js';
 import { TestItemsModule } from './modules/test-items/test-items.module.js';
+import { UsersModule } from './modules/users/users.module.js';
 
 @Module({
   // Module fitur ditambahkan di sini: src/modules/<fitur>/<fitur>.module.ts
-  imports: [PrismaModule, TestItemsModule],
+  imports: [PrismaModule, AuthModule, UsersModule, RolesModule, TestItemsModule],
   controllers: [AppController],
   providers: [{ provide: APP_INTERCEPTOR, useClass: SerializeInterceptor }],
 })

@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 
 /** URL API NestJS (server ke server). Next.js tidak pernah mengakses database langsung. */
 export const API_URL = process.env.API_URL ?? "http://localhost:4000/api";
-export const TOKEN_COOKIE = "mizuho_token";
+export { TOKEN_COOKIE } from "./constants";
+import { TOKEN_COOKIE } from "./constants";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {

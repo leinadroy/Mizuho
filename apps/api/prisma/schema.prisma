@@ -16,6 +16,50 @@ datasource db {
 
 // Model ditambahkan per fitur. Kalau database sudah ada, ambil strukturnya dengan: npm run db:pull
 
+// ───────────────────────── Security ─────────────────────────
+
+/// Role user. Role "Admin" (SUPER_ROLE di packages/shared) selalu punya akses penuh.
+model Role {
+  id        Int          @id @default(autoincrement()) @map("RoleId")
+  name      String       @unique(map: "AppRole_RoleName_key") @map("RoleName") @db.NVarChar(50)
+  createdAt DateTime     @default(now()) @map("RoleCreatedAt") @db.DateTime2
+  users     User[]
+  access    RoleAccess[]
+
+  @@map("AppRole")
+}
+
+/// Hak akses role per key menu (packages/shared/src/menu.ts). Ada baris = boleh lihat; canEdit = boleh ubah.
+model RoleAccess {
+  roleId  Int     @map("RoleId")
+  menuKey String  @map("MenuKey") @db.NVarChar(50)
+  canEdit Boolean @default(false) @map("CanEdit")
+  role    Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, menuKey], map: "AppRoleAccess_pkey")
+  @@map("AppRoleAccess")
+}
+
+/// User aplikasi. Password disimpan sebagai hash bcrypt.
+model User {
+  id           Int       @id @default(autoincrement()) @map("UserId")
+  username     String    @unique(map: "AppUser_UserName_key") @map("UserName") @db.NVarChar(50)
+  fullName     String    @map("UserFullName") @db.NVarChar(100)
+  email        String?   @map("UserEmail") @db.NVarChar(100)
+  passwordHash String    @map("UserPasswordHash") @db.NVarChar(100)
+  isActive     Boolean   @default(true) @map("UserIsActive")
+  lastLoginAt  DateTime? @map("UserLastLoginAt") @db.DateTime2
+  createdAt    DateTime  @default(now()) @map("UserCreatedAt") @db.DateTime2
+  updatedAt    DateTime  @updatedAt @map("UserUpdatedAt") @db.DateTime2
+  roleId       Int       @map("RoleId")
+  role         Role      @relation(fields: [roleId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([roleId], map: "AppUser_RoleId_idx")
+  @@map("AppUser")
+}
+
+// ───────────────────────── Uji ─────────────────────────
+
 /// Tabel uji koneksi (halaman /test di web). Boleh dihapus setelah fitur pertama dibuat.
 model TestItem {
   id        Int      @id @default(autoincrement()) @map("TestItemId")

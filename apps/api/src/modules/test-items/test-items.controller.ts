@@ -1,11 +1,14 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Menu } from '../../common/decorators.js';
 import { ListQueryDto } from '../../common/list-query.dto.js';
 import { CreateTestItemDto } from './dto/create-test-item.dto.js';
 import { TestItemsService } from './test-items.service.js';
 
-/** Endpoint uji baca/tulis SQL Server (halaman /test). Belum ada login: jangan dipakai untuk data asli. */
+/** Endpoint uji baca/tulis SQL Server (halaman /test); butuh hak akses menu "test". */
 @ApiTags('test-items')
+@ApiBearerAuth()
+@Menu('test')
 @Controller('test-items')
 export class TestItemsController {
   constructor(private readonly service: TestItemsService) {}

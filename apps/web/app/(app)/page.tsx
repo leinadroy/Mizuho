@@ -1,13 +1,14 @@
 import Link from "next/link";
-import type { HealthResponse } from "@mizuho/shared";
+import { canView, type HealthResponse } from "@mizuho/shared";
+import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiFetch, ApiError } from "@/lib/api";
+import { getMe } from "@/lib/session";
 
-export const dynamic = "force-dynamic";
-
-/** Halaman awal kerangka: cek web → API → SQL Server. Ganti dengan halaman aplikasi setelah fitur pertama dibuat. */
+/** Beranda: sapaan + status web → API → SQL Server. */
 export default async function Home() {
+  const me = await getMe();
   let health: HealthResponse | null = null;
   let apiError: string | null = null;
   try {
@@ -17,22 +18,25 @@ export default async function Home() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-4 p-6">
-      <Card>
+    <div>
+      <PageHeader title={`Halo, ${me.user.fullName}`} description={`Login sebagai ${me.user.username} (role ${me.user.roleName}).`} />
+      <Card className="max-w-xl">
         <CardHeader>
-          <CardTitle>Mizuho</CardTitle>
-          <CardDescription>Kerangka monorepo: Next.js → NestJS → SQL Server</CardDescription>
+          <CardTitle>Status sistem</CardTitle>
+          <CardDescription>Next.js → NestJS → SQL Server</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2 text-sm">
           <Row label="Web (Next.js)" ok />
           <Row label="API (NestJS)" ok={!!health} detail={apiError ?? undefined} />
           <Row label="Database (SQL Server)" ok={health?.database === "ok"} detail={health?.message} />
-          <Link href="/test" className="inline-block pt-2 font-medium text-primary hover:underline">
-            Buka halaman Test Database →
-          </Link>
+          {canView(me.access, "test") && (
+            <Link href="/test" className="inline-block pt-2 font-medium text-primary hover:underline">
+              Buka halaman Test Database →
+            </Link>
+          )}
         </CardContent>
       </Card>
-    </main>
+    </div>
   );
 }
 
