@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { HealthResponse } from "@mizuho/shared";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,6 +27,9 @@ export default async function Home() {
           <Row label="Web (Next.js)" ok />
           <Row label="API (NestJS)" ok={!!health} detail={apiError ?? undefined} />
           <Row label="Database (SQL Server)" ok={health?.database === "ok"} detail={health?.message} />
+          <Link href="/test" className="inline-block pt-2 font-medium text-primary hover:underline">
+            Buka halaman Test Database →
+          </Link>
         </CardContent>
       </Card>
     </main>

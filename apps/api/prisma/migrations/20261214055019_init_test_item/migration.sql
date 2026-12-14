@@ -1,0 +1,26 @@
+BEGIN TRY
+
+BEGIN TRAN;
+
+-- CreateTable
+CREATE TABLE [dbo].[TestItem] (
+    [TestItemId] INT NOT NULL IDENTITY(1,1),
+    [TestItemName] NVARCHAR(100) NOT NULL,
+    [TestItemNote] NVARCHAR(500),
+    [TestItemAmount] DECIMAL(18,2) NOT NULL CONSTRAINT [TestItem_TestItemAmount_df] DEFAULT 0,
+    [TestItemCreatedAt] DATETIME2 NOT NULL CONSTRAINT [TestItem_TestItemCreatedAt_df] DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT [TestItem_pkey] PRIMARY KEY CLUSTERED ([TestItemId])
+);
+
+COMMIT TRAN;
+
+END TRY
+BEGIN CATCH
+
+IF @@TRANCOUNT > 0
+BEGIN
+    ROLLBACK TRAN;
+END;
+THROW
+
+END CATCH

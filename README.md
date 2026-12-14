@@ -74,7 +74,16 @@ USE mizuho;
 CREATE USER mizuho_app FOR LOGIN mizuho_app;
 ALTER ROLE db_owner ADD MEMBER mizuho_app;
 GO
+-- Database bayangan untuk prisma migrate dev (SHADOW_DATABASE_URL)
+CREATE DATABASE mizuho_shadow;
+GO
+USE mizuho_shadow;
+CREATE USER mizuho_app FOR LOGIN mizuho_app;
+ALTER ROLE db_owner ADD MEMBER mizuho_app;
+GO
 ```
+
+Lalu buat tabel dari migrasi yang ada: `npm --prefix apps/api exec prisma migrate deploy`.
 
 ### 2. Isi file env
 
@@ -113,6 +122,7 @@ npm run dev:web
 | URL | Isi |
 |---|---|
 | http://localhost:3001 | Web; halaman awal menampilkan status web, API, dan database |
+| http://localhost:3001/test | Halaman uji: tambah, cari, sort, dan hapus data tabel `TestItem` |
 | http://localhost:4000/api/health | Cek API dan koneksi SQL Server |
 | http://localhost:4000/api/docs | Swagger |
 

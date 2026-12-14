@@ -15,3 +15,14 @@ datasource db {
 }
 
 // Model ditambahkan per fitur. Kalau database sudah ada, ambil strukturnya dengan: npm run db:pull
+
+/// Tabel uji koneksi (halaman /test di web). Boleh dihapus setelah fitur pertama dibuat.
+model TestItem {
+  id        Int      @id @default(autoincrement()) @map("TestItemId")
+  name      String   @map("TestItemName") @db.NVarChar(100)
+  note      String?  @map("TestItemNote") @db.NVarChar(500)
+  amount    Decimal  @default(0) @map("TestItemAmount") @db.Decimal(18, 2)
+  createdAt DateTime @default(now()) @map("TestItemCreatedAt") @db.DateTime2
+
+  @@map("TestItem")
+}
