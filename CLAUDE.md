@@ -33,7 +33,7 @@ the database is SQL Server, not MariaDB, and there is no legacy schema to preser
 SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), databases `mizuho` and `mizuho_shadow`
 (for `prisma migrate dev`), login `mizuho_app`. Node can't do its old TLS, so the local URL uses `encrypt=false`.
 
-## Legacy database (Supervisor, Cashier and Administrator modules)
+## Legacy database (Supervisor, Cashier, Report and Administrator modules)
 
 - `LEGACY_DATABASE_URL` points at the old mobile-collection database (SQL Server 2016). `src/legacy/legacy-db.service.ts`
   is a separate, lazily created PrismaClient used only for `$queryRaw` SELECTs (`query()` rejects anything else);
@@ -48,6 +48,11 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
 - Web pages load filter options and the list together with `loadList`/`loadAdminList` from `lib/legacy-list.tsx`
   (extra response fields such as `summary` via the second type parameter).
 - Cashier reconcile = receipts in `vmf_trn_rvcoll_comment` joined to `vmf_trn_reconcile` on LKH + contract.
+- Reports: one definition per report in `packages/shared/src/reports.ts` (filters, columns = SQL aliases); the API
+  builder lives in `modules/reports/reports.service.ts`, the web uses one dynamic page `app/(app)/reports/[slug]`.
+  Excel comes from the API (exceljs) and is proxied by `reports/[slug]/export/route.ts`. Photo kinds are told apart
+  by `photo_id` prefix (`foto_cc`/`poa_cc` = CC, `foto_repo` = SKT, rest = visit); SKT photos also in `mjp.mjp_photo`.
+- SQL Server 2016: no `STRING_AGG`, `CONCAT_WS`, `TRIM`; `mc_trn_coll_pos` (1.7M rows) is indexed by `coll_code` only.
 
 ## Not decided yet
 

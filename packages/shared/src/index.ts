@@ -5,3 +5,4 @@ export * from './test-item.js';
 export * from './supervisor.js';
 export * from './administrator.js';
 export * from './cashier.js';
+export * from './reports.js';

@@ -80,15 +80,25 @@ export class LegacyDbService implements OnModuleDestroy {
 
   /** List berhalaman: `inner` adalah SELECT tanpa ORDER BY; sort hanya dari daftar alias yang diizinkan. */
   async page<T>(inner: Sql, q: ListQueryDto, s: PageSort) {
-    const useReq = !!q.sort && s.allowed.includes(q.sort);
-    const col = useReq ? q.sort! : s.default;
-    const dir = (useReq ? q.order : s.defaultOrder ?? 'asc') === 'desc' ? 'DESC' : 'ASC';
-    const order = raw([`x.[${col}] ${dir}`, ...(s.tiebreak ?? []).filter((t) => t !== col).map((t) => `x.[${t}] ASC`)].join(', '));
+    const order = this.orderBy(q, s);
     const [count] = await this.query<{ n: number }>(sql`SELECT COUNT(*) AS n FROM (${inner}) x`);
     const data = await this.query<T>(
       sql`SELECT * FROM (${inner}) x ORDER BY ${order} OFFSET ${q.skip} ROWS FETCH NEXT ${q.pageSize} ROWS ONLY`,
     );
     return paginated(data, Number(count?.n ?? 0), q);
+  }
+
+  /** Semua baris (maks. `limit`) dengan urutan yang sama seperti `page()`; untuk unduhan Excel. */
+  rows<T>(inner: Sql, q: Pick<ListQueryDto, 'sort' | 'order'>, s: PageSort, limit: number) {
+    return this.query<T>(sql`SELECT TOP (${limit}) * FROM (${inner}) x ORDER BY ${this.orderBy(q, s)}`);
+  }
+
+  /** ORDER BY dari alias yang diizinkan saja (nama kolom tidak pernah diambil mentah dari request). */
+  private orderBy(q: Pick<ListQueryDto, 'sort' | 'order'>, s: PageSort): Sql {
+    const useReq = !!q.sort && s.allowed.includes(q.sort);
+    const col = useReq ? q.sort! : s.default;
+    const dir = (useReq ? q.order : s.defaultOrder ?? 'asc') === 'desc' ? 'DESC' : 'ASC';
+    return raw([`x.[${col}] ${dir}`, ...(s.tiebreak ?? []).filter((t) => t !== col).map((t) => `x.[${t}] ASC`)].join(', '));
   }
 
   async onModuleDestroy() {

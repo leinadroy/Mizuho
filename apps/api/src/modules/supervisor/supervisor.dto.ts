@@ -6,7 +6,7 @@ import { ListQueryDto } from '../../common/list-query.dto.js';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_MSG = 'Format tanggal harus YYYY-MM-DD.';
 
-/** Filter list modul database lama (Supervisor, Administrator); tidak semua filter dipakai di setiap endpoint. */
+/** Filter list modul database lama (Supervisor, Cashier, Administrator, Report); tidak semua filter dipakai di setiap endpoint. */
 export class SupervisorQueryDto extends ListQueryDto {
   @ApiPropertyOptional({ description: 'branch_id cabang' })
   @IsOptional() @IsString() @MaxLength(10)
@@ -35,6 +35,10 @@ export class SupervisorQueryDto extends ListQueryDto {
   @ApiPropertyOptional({ description: 'Kode role user lama (user_type), mis. CRC, SPV' })
   @IsOptional() @IsString() @MaxLength(15)
   role?: string;
+
+  @ApiPropertyOptional({ description: 'Jenis foto (label di mc_trn_photo), untuk laporan foto' })
+  @IsOptional() @IsString() @MaxLength(100)
+  photoType?: string;
 
   @ApiPropertyOptional({ description: '1 = sudah terkirim, 0 = belum (Approve CC)' })
   @IsOptional() @IsIn(['0', '1'])

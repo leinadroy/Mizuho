@@ -40,6 +40,19 @@ export const MENU: MenuEntry[] = [
     children: [{ key: 'cashier-reconcile', label: 'Reconcile', href: '/cashier/reconcile' }],
   },
   {
+    label: 'Report',
+    icon: 'file',
+    children: [
+      { key: 'report-lkh', label: 'LKH Report', href: '/reports/lkh' },
+      { key: 'report-assignment', label: 'Assignment Report', href: '/reports/assignment' },
+      { key: 'report-documents', label: 'Sent Documents', href: '/reports/sent-documents' },
+      { key: 'report-location', label: 'Field Collector Location', href: '/reports/collector-location' },
+      { key: 'report-photo-location', label: 'Location Photo', href: '/reports/location-photo' },
+      { key: 'report-photo-cc', label: 'CC Photo', href: '/reports/cc-photo' },
+      { key: 'report-photo-skt', label: 'SKT Photo', href: '/reports/skt-photo' },
+    ],
+  },
+  {
     label: 'Administrator',
     icon: 'settings',
     children: [
