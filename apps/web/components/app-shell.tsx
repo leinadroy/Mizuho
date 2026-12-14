@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight, ClipboardCheck, FileText, House, LogOut, Menu as MenuIcon, Settings, Shield, Wallet, Table2, UserRound, type LucideIcon } from "lucide-react";
+import { ChartColumn, ChevronRight, ClipboardCheck, FileText, House, LogOut, Menu as MenuIcon, Settings, Shield, Wallet, Table2, UserRound, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -12,7 +12,7 @@ export type NavLeaf = { key: string; label: string; href: string; icon?: string 
 export type NavGroup = { label: string; icon: string; children: NavLeaf[] };
 export type NavEntry = NavLeaf | NavGroup;
 
-const ICONS: Record<string, LucideIcon> = { clipboard: ClipboardCheck, file: FileText, settings: Settings, wallet: Wallet, home: House, table: Table2, shield: Shield, user: UserRound };
+const ICONS: Record<string, LucideIcon> = { chart: ChartColumn, clipboard: ClipboardCheck, file: FileText, settings: Settings, wallet: Wallet, home: House, table: Table2, shield: Shield, user: UserRound };
 const isGroup = (e: NavEntry): e is NavGroup => "children" in e;
 
 /** Href aktif = prefix terpanjang yang cocok dengan path sekarang. */

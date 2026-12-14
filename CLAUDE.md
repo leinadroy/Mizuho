@@ -33,7 +33,7 @@ the database is SQL Server, not MariaDB, and there is no legacy schema to preser
 SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), databases `mizuho` and `mizuho_shadow`
 (for `prisma migrate dev`), login `mizuho_app`. Node can't do its old TLS, so the local URL uses `encrypt=false`.
 
-## Legacy database (Supervisor, Cashier, Report and Administrator modules)
+## Legacy database (Dashboard, Supervisor, Cashier, Report and Administrator modules)
 
 - `LEGACY_DATABASE_URL` points at the old mobile-collection database (SQL Server 2016). `src/legacy/legacy-db.service.ts`
   is a separate, lazily created PrismaClient used only for `$queryRaw` SELECTs (`query()` rejects anything else);
@@ -52,6 +52,10 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
   builder lives in `modules/reports/reports.service.ts`, the web uses one dynamic page `app/(app)/reports/[slug]`.
   Excel comes from the API (exceljs) and is proxied by `reports/[slug]/export/route.ts`. Photo kinds are told apart
   by `photo_id` prefix (`foto_cc`/`poa_cc` = CC, `foto_repo` = SKT, rest = visit); SKT photos also in `mjp.mjp_photo`.
+- Dashboard (`modules/dashboard`): target = LKH contracts/AMBC, actual = visits (`vmf_in_lkh_detail`) and payments;
+  HP status from `mc_task_log` task codes (T_01 login, T_02 pull, T_04 push, T_05 close batch). Charts are plain HTML
+  bullet bars (`components/dashboard/bullet-bars.tsx`, one series colour + grey target track), no chart library.
+  Server components pass the number format by name, not as a function.
 - SQL Server 2016: no `STRING_AGG`, `CONCAT_WS`, `TRIM`; `mc_trn_coll_pos` (1.7M rows) is indexed by `coll_code` only.
 
 ## Not decided yet

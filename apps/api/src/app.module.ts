@@ -7,6 +7,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { AdministratorModule } from './modules/administrator/administrator.module.js';
 import { CashierModule } from './modules/cashier/cashier.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
+import { DashboardModule } from './modules/dashboard/dashboard.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
 import { SupervisorModule } from './modules/supervisor/supervisor.module.js';
@@ -15,7 +16,7 @@ import { UsersModule } from './modules/users/users.module.js';
 
 @Module({
   // Module fitur ditambahkan di sini: src/modules/<fitur>/<fitur>.module.ts
-  imports: [PrismaModule, LegacyDbModule, AuthModule, UsersModule, RolesModule, TestItemsModule, SupervisorModule, CashierModule, ReportsModule, AdministratorModule],
+  imports: [PrismaModule, LegacyDbModule, AuthModule, UsersModule, RolesModule, TestItemsModule, DashboardModule, SupervisorModule, CashierModule, ReportsModule, AdministratorModule],
   controllers: [AppController],
   providers: [{ provide: APP_INTERCEPTOR, useClass: SerializeInterceptor }],
 })

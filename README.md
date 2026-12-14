@@ -169,9 +169,10 @@ npm run dev:web
 
 Hentikan dev server sebelum `npm run build` (build menulis ulang `.next` dan `dist`).
 
-## Database aplikasi lama (modul Supervisor, Cashier, Report, Administrator)
+## Database aplikasi lama (modul Dashboard, Supervisor, Cashier, Report, Administrator)
 
-Menu **Supervisor** (Collector Monitoring, Approve LKH, Approve CC, Approve SKT, Collector Position, Documents,
+Menu **Dashboard** (Daily Target, Collector Performance, LKH History, Daily Monitoring, National Monitoring),
+**Supervisor** (Collector Monitoring, Approve LKH, Approve CC, Approve SKT, Collector Position, Documents,
 Cancel Kwitansi), **Cashier** (Reconcile), **Report** (7 laporan, bisa diunduh sebagai Excel) dan **Administrator** (User Access Manager, Area Recovery Head, Cancel Approve) membaca langsung
 database aplikasi mobile collection yang lama, lewat `LEGACY_DATABASE_URL` di `apps/api/.env`. Tanpa variabel itu,
 halaman-halaman ini menampilkan pesan "Database aplikasi lama belum diatur" dan
@@ -181,12 +182,14 @@ menu lain tetap jalan.
   menjalankan migrasi ke database itu. Approve, validasi, input rekon kasir, dan pengelolaan user lama masih dikerjakan
   di aplikasi lama.
 - User Access Manager tidak pernah mengambil kolom password user lama.
+- Dashboard: target = kontrak & AMBC di LKH, realisasi = hasil kunjungan & pembayaran; status HP dan durasi aktif dari
+  log aktivitas aplikasi HP (`mc_task_log`). Tanpa tanggal dipakai tanggal LKH terakhir yang ada datanya.
 - Laporan didefinisikan sekali di `packages/shared/src/reports.ts` (filter + kolom); tabel di web dan file Excel
   (`GET /api/reports/:slug/export`, maks. 50.000 baris) memakai definisi dan query yang sama. Gambar foto belum
   ditampilkan karena file fotonya ada di server aplikasi lama.
 - Pakai login SQL Server dengan role `db_datareader` saja, jangan login admin.
 - Struktur tabel dan pemetaan ke halaman: `Docs/struktur-database-lama.md` (tidak di-commit).
-- Hak akses tiap halaman diatur per role seperti menu lain (key `collector-monitoring`, `approve-lkh`, …,
+- Hak akses tiap halaman diatur per role seperti menu lain (key `dashboard-*`, `collector-monitoring`, `approve-lkh`, …,
   `cashier-reconcile`, `report-*`, `legacy-users`, `arh`, `cancel-approve`).
 
 ## Menambah fitur

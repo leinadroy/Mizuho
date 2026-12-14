@@ -22,6 +22,17 @@ export const isGroup = (m: MenuEntry): m is MenuGroup => 'children' in m;
 export const MENU: MenuEntry[] = [
   { key: 'home', label: 'Home', icon: 'home', href: '/', always: true },
   {
+    label: 'Dashboard',
+    icon: 'chart',
+    children: [
+      { key: 'dashboard-target', label: 'Daily Target', href: '/dashboard/target' },
+      { key: 'dashboard-performance', label: 'Collector Performance', href: '/dashboard/performance' },
+      { key: 'dashboard-lkh-history', label: 'LKH History', href: '/dashboard/lkh-history' },
+      { key: 'dashboard-daily-monitoring', label: 'Daily Monitoring', href: '/dashboard/daily-monitoring' },
+      { key: 'dashboard-national', label: 'National Monitoring', href: '/dashboard/national' },
+    ],
+  },
+  {
     label: 'Supervisor',
     icon: 'clipboard',
     children: [
