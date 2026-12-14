@@ -3,12 +3,11 @@ import type {
   CcRow, DocumentRow, LkhContractRow, LkhDetail, LkhRow, MonitoringRow, PositionRow, ReceiptRow, SktRow, SupervisorOptions,
 } from '@mizuho/shared';
 import { paginated } from '../../common/list-query.dto.js';
-import { dateRange, empty, join, LegacyDbService, like, nextDay, raw, sql, where, type Sql } from '../../legacy/legacy-db.service.js';
+import { d, dateRange, dt, empty, hasDate, join, LegacyDbService, like, nextDay, sql, where, type Sql } from '../../legacy/legacy-db.service.js';
 import type { PositionQueryDto, SupervisorQueryDto } from './supervisor.dto.js';
 
-/** Waktu lokal server lama sebagai teks, supaya tidak bergeser zona waktu di web. */
-const DT = (col: string) => raw(`CONVERT(varchar(19), ${col}, 120)`);
-const D = (col: string) => raw(`CONVERT(varchar(10), ${col}, 23)`);
+const DT = dt;
+const D = d;
 
 /** Filter rentang tanggal pada kolom teks 'YYYY-MM-DD…' (hasil DT/D) di query pembungkus. */
 function textRange(col: Sql, from?: string, to?: string): Sql[] {
@@ -306,7 +305,7 @@ export class SupervisorService {
         SELECT k.ldv_no AS lkhNo, ${D('h.lkh_date')} AS lkhDate, h.branch_id AS branchId, COALESCE(NULLIF(h.branch_name, ''), hb.branch_name) AS branchName,
           h.coll_nik AS collNik, h.coll_name AS collName, k.contract_no AS contractNo, d.cust_name AS custName,
           k.struk_no AS receiptNo, ISNULL(k.received_amt, 0) AS amount, k.cash_bank AS cashBank, ${DT('k.created_timestamp')} AS paidAt,
-          CASE WHEN k.cancel_request = '2' THEN 'CANCELLED' WHEN k.date_reject IS NOT NULL THEN 'REJECTED'
+          CASE WHEN k.cancel_request = '2' THEN 'CANCELLED' WHEN ${hasDate('k.date_reject')} THEN 'REJECTED'
                WHEN ISNULL(k.cancel_request, '') <> '' THEN 'REQUESTED' ELSE 'ACTIVE' END AS status,
           k.cancelled_by AS cancelledBy, COALESCE(NULLIF(k.SPV_comments, ''), k.cancelled_comments) AS comments
         FROM dbo.vmf_trn_rvcoll_comment k

@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { apiFetch, runAction } from "@/lib/api";
 import { fmtDate, fmtLocal, fmtMoney } from "@/lib/format";
 import { getAccess } from "@/lib/session";
-import { LoadError, ReadOnlyNote } from "../../_lib/load";
+import { LoadError, ReadOnlyNote } from "@/lib/legacy-list";
 import { dataStatusLabel, LkhStatusBadge } from "../lkh-status";
 
 export const metadata: Metadata = { title: "Detail LKH" };

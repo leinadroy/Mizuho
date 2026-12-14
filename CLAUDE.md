@@ -33,17 +33,19 @@ the database is SQL Server, not MariaDB, and there is no legacy schema to preser
 SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), databases `mizuho` and `mizuho_shadow`
 (for `prisma migrate dev`), login `mizuho_app`. Node can't do its old TLS, so the local URL uses `encrypt=false`.
 
-## Legacy database (Supervisor module)
+## Legacy database (Supervisor and Administrator modules)
 
 - `LEGACY_DATABASE_URL` points at the old mobile-collection database (SQL Server 2016). `src/legacy/legacy-db.service.ts`
   is a separate, lazily created PrismaClient used only for `$queryRaw` SELECTs (`query()` rejects anything else);
   `page()` wraps a SELECT with COUNT + OFFSET/FETCH and whitelisted sort aliases. Never migrate or write to it.
 - Tables live in schemas `dbo`, `inoutbnd` (`vmf_out_*` from core, `vmf_in_*` from phones), `mjp`; no foreign keys.
   Notes: `Docs/struktur-database-lama.md`, `Docs/modul-aplikasi-lama.md` (both kept out of git: internal details).
-- Return dates as text (`CONVERT(varchar(19), col, 120)`) so they are not shifted by time zones; web formats them with
-  `fmtLocal`/`fmtDate`. Columns without indexes (e.g. `ldv_no` in `mc_trn_photo`, `vmf_trn_rvcoll_comment`) are only
+- Return dates as text with the `dt()`/`d()` helpers (they also blank GeneXus' empty date 1753-01-01; test with
+  `hasDate()`), so they are not shifted by time zones; web formats them with `fmtLocal`/`fmtDate`. Columns without indexes (e.g. `ldv_no` in `mc_trn_photo`, `vmf_trn_rvcoll_comment`) are only
   queried for the rows of the current page.
-- Supervisor pages are read-only for now; approve/validate buttons need the exact write rules confirmed first.
+- Supervisor and Administrator pages are read-only for now; approve/validate/user-edit buttons need the exact write
+  rules confirmed first. Never select the password columns of `mc_mst_users` (`user_pwd`, `encrypted_pwd`).
+- Web pages load filter options and the list together with `loadList`/`loadAdminList` from `lib/legacy-list.tsx`.
 
 ## Not decided yet
 

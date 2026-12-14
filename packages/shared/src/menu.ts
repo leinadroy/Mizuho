@@ -35,6 +35,15 @@ export const MENU: MenuEntry[] = [
     ],
   },
   {
+    label: 'Administrator',
+    icon: 'settings',
+    children: [
+      { key: 'legacy-users', label: 'User Access Manager', href: '/administrator/users' },
+      { key: 'arh', label: 'Area Recovery Head', href: '/administrator/arh' },
+      { key: 'cancel-approve', label: 'Cancel Approve', href: '/administrator/cancel-approve' },
+    ],
+  },
+  {
     label: 'Data',
     icon: 'table',
     children: [{ key: 'test', label: 'Test Database', href: '/test' }],

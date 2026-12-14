@@ -3,7 +3,7 @@ import type { MonitoringRow } from "@mizuho/shared";
 import { Forbidden, PageHeader } from "@/components/page-header";
 import { UrlFilters, type UrlFilter } from "@/components/url-filters";
 import { getAccess } from "@/lib/session";
-import { branchItems, collectorItems, loadList, LoadError, ReadOnlyNote } from "../_lib/load";
+import { branchItems, collectorItems, loadList, LoadError, ReadOnlyNote } from "@/lib/legacy-list";
 import { MonitoringTable } from "./monitoring-table";
 
 const TITLE = "Collector Monitoring";

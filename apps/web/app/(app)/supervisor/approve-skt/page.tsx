@@ -3,7 +3,7 @@ import { SKT_STATUSES, type SktRow } from "@mizuho/shared";
 import { Forbidden, PageHeader } from "@/components/page-header";
 import { UrlFilters, type UrlFilter } from "@/components/url-filters";
 import { getAccess } from "@/lib/session";
-import { branchItems, itemsOf, loadList, LoadError, ReadOnlyNote } from "../_lib/load";
+import { branchItems, itemsOf, loadList, LoadError, ReadOnlyNote } from "@/lib/legacy-list";
 import { SktTable } from "./skt-table";
 
 const TITLE = "Approve SKT";

@@ -169,18 +169,21 @@ npm run dev:web
 
 Hentikan dev server sebelum `npm run build` (build menulis ulang `.next` dan `dist`).
 
-## Database aplikasi lama (modul Supervisor)
+## Database aplikasi lama (modul Supervisor dan Administrator)
 
 Menu **Supervisor** (Collector Monitoring, Approve LKH, Approve CC, Approve SKT, Collector Position, Documents,
-Cancel Kwitansi) membaca langsung database aplikasi mobile collection yang lama, lewat `LEGACY_DATABASE_URL` di
-`apps/api/.env`. Tanpa variabel itu, halaman Supervisor menampilkan pesan "Database aplikasi lama belum diatur" dan
+Cancel Kwitansi) dan **Administrator** (User Access Manager, Area Recovery Head, Cancel Approve) membaca langsung
+database aplikasi mobile collection yang lama, lewat `LEGACY_DATABASE_URL` di `apps/api/.env`. Tanpa variabel itu,
+halaman-halaman ini menampilkan pesan "Database aplikasi lama belum diatur" dan
 menu lain tetap jalan.
 
 - **Baca saja.** `apps/api/src/legacy/legacy-db.service.ts` hanya menjalankan `SELECT`/`WITH`; Mizuho tidak pernah
-  menjalankan migrasi ke database itu. Approve dan validasi masih dikerjakan di aplikasi lama.
+  menjalankan migrasi ke database itu. Approve, validasi, dan pengelolaan user lama masih dikerjakan di aplikasi lama.
+- User Access Manager tidak pernah mengambil kolom password user lama.
 - Pakai login SQL Server dengan role `db_datareader` saja, jangan login admin.
 - Struktur tabel dan pemetaan ke halaman: `Docs/struktur-database-lama.md` (tidak di-commit).
-- Hak akses tiap halaman diatur per role seperti menu lain (key `collector-monitoring`, `approve-lkh`, …).
+- Hak akses tiap halaman diatur per role seperti menu lain (key `collector-monitoring`, `approve-lkh`, …,
+  `legacy-users`, `arh`, `cancel-approve`).
 
 ## Menambah fitur
 

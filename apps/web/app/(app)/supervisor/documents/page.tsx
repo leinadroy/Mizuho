@@ -3,7 +3,7 @@ import { DOC_TYPES, type DocumentRow } from "@mizuho/shared";
 import { Forbidden, PageHeader } from "@/components/page-header";
 import { UrlFilters, type UrlFilter } from "@/components/url-filters";
 import { getAccess } from "@/lib/session";
-import { branchItems, collectorItems, itemsOf, loadList, LoadError, ReadOnlyNote } from "../_lib/load";
+import { branchItems, collectorItems, itemsOf, loadList, LoadError, ReadOnlyNote } from "@/lib/legacy-list";
 import { DocumentTable } from "./document-table";
 
 const TITLE = "Documents";

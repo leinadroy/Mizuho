@@ -8,6 +8,15 @@ const { sql, join, empty, raw } = Prisma;
 export { sql, join, empty, raw };
 export type Sql = Prisma.Sql;
 
+/** GeneXus menyimpan tanggal kosong sebagai 1753-01-01; tanggal sebelum 1900 dianggap kosong. */
+const real = (col: string) => `CASE WHEN ${col} >= '1900-01-01' THEN ${col} END`;
+/** Kolom datetime → teks waktu lokal 'YYYY-MM-DD HH:MM:SS' (tidak bergeser zona waktu di web). */
+export const dt = (col: string) => raw(`CONVERT(varchar(19), ${real(col)}, 120)`);
+/** Kolom datetime → teks tanggal 'YYYY-MM-DD'. */
+export const d = (col: string) => raw(`CONVERT(varchar(10), ${real(col)}, 23)`);
+/** Kondisi: kolom tanggal benar-benar terisi (bukan NULL / tanggal kosong GeneXus). */
+export const hasDate = (col: string) => raw(`${col} >= '1900-01-01'`);
+
 /** `WHERE a AND b …` dari daftar kondisi (kosong → tanpa WHERE). */
 export function where(conds: Sql[]): Sql {
   return conds.length ? sql`WHERE ${join(conds, ' AND ')}` : empty;
