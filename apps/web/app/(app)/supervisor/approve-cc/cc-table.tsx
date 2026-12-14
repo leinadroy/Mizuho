@@ -15,6 +15,7 @@ const Delivered = ({ d }: { d: boolean | null }) =>
   d === null ? null : <StatusBadge tone={d ? "green" : "red"}>{d ? "Delivered" : "Not Delivered"}</StatusBadge>;
 
 const columns: ColumnDef<CcRow, unknown>[] = [
+  { accessorKey: "status", ...sort("CC Status"), cell: ({ row }) => <Status s={row.original.status} /> },
   { accessorKey: "branchName", ...sort("Cabang") },
   {
     accessorKey: "collName", ...sort("Kolektor"),
@@ -28,7 +29,6 @@ const columns: ColumnDef<CcRow, unknown>[] = [
   { accessorKey: "receivedBy", header: "Diterima Oleh", enableSorting: false },
   { accessorKey: "delivered", header: "Delivered Status", enableSorting: false, cell: ({ row }) => <Delivered d={row.original.delivered} /> },
   { accessorKey: "remarks", header: "Catatan", enableSorting: false },
-  { accessorKey: "status", ...sort("CC Status"), cell: ({ row }) => <Status s={row.original.status} /> },
 ];
 
 export function CcTable(props: { data: CcRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode }) {

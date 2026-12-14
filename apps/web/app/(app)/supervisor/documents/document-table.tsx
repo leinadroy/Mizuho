@@ -13,6 +13,7 @@ const Valid = ({ v }: { v: boolean }) => <StatusBadge tone={v ? "green" : "amber
 
 const columns: ColumnDef<DocumentRow, unknown>[] = [
   { accessorKey: "docType", ...sort("Doc Type"), cell: ({ row }) => <StatusBadge tone="blue">{row.original.docType}</StatusBadge> },
+  { accessorKey: "validated", header: "Doc Status", enableSorting: false, cell: ({ row }) => <Valid v={row.original.validated} /> },
   { accessorKey: "docNo", ...sort("No Pengiriman") },
   { accessorKey: "contractNo", ...sort("No Kontrak") },
   { accessorKey: "custName", ...sort("Nama Customer") },
@@ -24,7 +25,6 @@ const columns: ColumnDef<DocumentRow, unknown>[] = [
   { accessorKey: "lkhNo", header: "No. LKH", enableSorting: false },
   { accessorKey: "sendDate", ...sort("Tgl Kirim"), cell: ({ row }) => <span className="whitespace-nowrap">{fmtLocal(row.original.sendDate)}</span> },
   { accessorKey: "receivedBy", header: "Diterima Oleh", enableSorting: false },
-  { accessorKey: "validated", header: "Doc Status", enableSorting: false, cell: ({ row }) => <Valid v={row.original.validated} /> },
 ];
 
 export function DocumentTable(props: { data: DocumentRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode }) {

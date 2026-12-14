@@ -15,6 +15,7 @@ const TONE: Record<SktStatus, Tone> = {
 const Status = ({ s }: { s: SktStatus }) => <StatusBadge tone={TONE[s] ?? "gray"}>{s}</StatusBadge>;
 
 const columns: ColumnDef<SktRow, unknown>[] = [
+  { accessorKey: "status", ...sort("SKT Status"), cell: ({ row }) => <Status s={row.original.status} /> },
   { accessorKey: "branchName", ...sort("Cabang") },
   { accessorKey: "sktNo", ...sort("No SKT") },
   { accessorKey: "contractNo", ...sort("No Contract") },
@@ -27,7 +28,6 @@ const columns: ColumnDef<SktRow, unknown>[] = [
   { accessorKey: "source", header: "Internal/Eksternal", enableSorting: false },
   { accessorKey: "collateralNo", header: "Collateral No", enableSorting: false },
   { accessorKey: "repoStatus", header: "Hasil Eksekusi", enableSorting: false },
-  { accessorKey: "status", ...sort("SKT Status"), cell: ({ row }) => <Status s={row.original.status} /> },
 ];
 
 export function SktTable(props: { data: SktRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode }) {

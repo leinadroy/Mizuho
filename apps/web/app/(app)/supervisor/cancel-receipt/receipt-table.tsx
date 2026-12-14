@@ -14,6 +14,7 @@ const Status = ({ s }: { s: ReceiptStatus }) => <StatusBadge tone={TONE[s]}>{REC
 const cashBank = (c: string | null) => (c === "C" ? "Cash" : c === "B" ? "Bank" : c ?? "");
 
 const columns: ColumnDef<ReceiptRow, unknown>[] = [
+  { accessorKey: "status", ...sort("Status"), cell: ({ row }) => <Status s={row.original.status} /> },
   { accessorKey: "lkhNo", ...sort("No. LKH") },
   { accessorKey: "lkhDate", ...sort("Tgl LKH"), cell: ({ row }) => <span className="whitespace-nowrap">{fmtDate(row.original.lkhDate)}</span> },
   {
@@ -27,7 +28,6 @@ const columns: ColumnDef<ReceiptRow, unknown>[] = [
   { accessorKey: "amount", ...sort("Jumlah"), cell: ({ row }) => <span className="tabular-nums">{fmtMoney(row.original.amount)}</span> },
   { accessorKey: "cashBank", header: "Cash/Bank", enableSorting: false, cell: ({ row }) => cashBank(row.original.cashBank) },
   { accessorKey: "paidAt", ...sort("Waktu Bayar"), cell: ({ row }) => <span className="whitespace-nowrap">{fmtLocal(row.original.paidAt)}</span> },
-  { accessorKey: "status", ...sort("Status"), cell: ({ row }) => <Status s={row.original.status} /> },
   { accessorKey: "cancelledBy", header: "Dibatalkan Oleh", enableSorting: false },
   { accessorKey: "comments", header: "Catatan", enableSorting: false },
 ];

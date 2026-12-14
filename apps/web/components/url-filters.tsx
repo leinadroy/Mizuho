@@ -39,6 +39,7 @@ export function UrlFilters({ filters }: { filters: UrlFilter[] }) {
           {f.type === "select" ? (
             <SearchSelect
               id={`f-${f.name}`}
+              aria-label={f.label}
               items={[{ value: "", label: f.allLabel ?? "Semua" }, ...f.items]}
               value={params.get(f.name) ?? ""}
               onValueChange={(v) => update({ [f.name]: v, ...Object.fromEntries((f.resets ?? []).map((r) => [r, ""])) })}
@@ -47,6 +48,7 @@ export function UrlFilters({ filters }: { filters: UrlFilter[] }) {
           ) : (
             <DateInput
               id={`f-${f.name}`}
+              aria-label={f.label}
               value={params.get(f.name) ?? ""}
               onChange={(v) => update({ [f.name]: v })}
               className="w-40"
