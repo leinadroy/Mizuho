@@ -1,0 +1,61 @@
+"use client";
+
+import type { ColumnDef } from "@tanstack/react-table";
+import { RECON_STATUS_LABEL, type ReconcileRow, type ReconStatus } from "@mizuho/shared";
+import { sortable } from "@/components/data-table/column-header";
+import { DataTable } from "@/components/data-table/data-table";
+import { RecordCard } from "@/components/data-table/record-card";
+import { StatusBadge, type Tone } from "@/components/status-badge";
+import { fmtDate, fmtLocal, fmtMoney } from "@/lib/format";
+
+const sort = sortable<ReconcileRow>;
+const TONE: Record<ReconStatus, Tone> = { PENDING: "amber", RECONCILED: "green", CANCELLED: "red" };
+const Status = ({ s }: { s: ReconStatus }) => <StatusBadge tone={TONE[s]}>{RECON_STATUS_LABEL[s]}</StatusBadge>;
+const money = (n: number | null) => <span className="tabular-nums">{n == null ? "" : fmtMoney(n)}</span>;
+
+const columns: ColumnDef<ReconcileRow, unknown>[] = [
+  { accessorKey: "status", ...sort("Status"), cell: ({ row }) => <Status s={row.original.status} /> },
+  { accessorKey: "contractNo", ...sort("No Kontrak") },
+  { accessorKey: "custName", ...sort("Nama Customer") },
+  { accessorKey: "lkhNo", ...sort("No LKH") },
+  { accessorKey: "lkhDate", ...sort("Tgl LKH"), cell: ({ row }) => <span className="whitespace-nowrap">{fmtDate(row.original.lkhDate)}</span> },
+  {
+    accessorKey: "collName", ...sort("Kolektor"),
+    cell: ({ row }) => <div className="leading-tight">{row.original.collName ?? "—"}<div className="text-xs text-muted-foreground">{row.original.collNik}</div></div>,
+  },
+  { accessorKey: "receiptNo", ...sort("No Receipt") },
+  { accessorKey: "cashBank", header: "Cash/Bank", enableSorting: false },
+  { accessorKey: "parameter", header: "Parameter", enableSorting: false, cell: ({ row }) => <span title={row.original.parameterDesc ?? undefined}>{row.original.parameter}</span> },
+  { accessorKey: "ambc", header: "AMBC", enableSorting: false, cell: ({ row }) => money(row.original.ambc) },
+  { accessorKey: "receivedAmt", ...sort("Received"), cell: ({ row }) => money(row.original.receivedAmt) },
+  { accessorKey: "reconAmount", ...sort("Amount (kasir)"), cell: ({ row }) => money(row.original.reconAmount) },
+  { accessorKey: "difference", ...sort("Difference"), cell: ({ row }) => money(row.original.difference) },
+  { accessorKey: "notes", header: "Notes", enableSorting: false },
+  { accessorKey: "paidAt", ...sort("Waktu Bayar"), cell: ({ row }) => <span className="whitespace-nowrap">{fmtLocal(row.original.paidAt)}</span> },
+  { accessorKey: "reconciledAt", ...sort("Waktu Rekon"), cell: ({ row }) => <span className="whitespace-nowrap">{fmtLocal(row.original.reconciledAt)}</span> },
+  { accessorKey: "cashierNo", header: "No Sesi Kasir", enableSorting: false },
+  { accessorKey: "branchName", header: "Cabang", enableSorting: false },
+];
+
+export function ReconcileTable(props: { data: ReconcileRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode }) {
+  return (
+    <DataTable
+      columns={columns}
+      {...props}
+      searchPlaceholder="Cari LKH / kontrak / kwitansi / customer…"
+      hiddenColumns={["lkhDate", "ambc", "paidAt", "reconciledAt", "cashierNo", "branchName"]}
+      renderCard={(r) => (
+        <RecordCard
+          title={r.custName ?? r.contractNo}
+          subtitle={`${r.contractNo} · ${r.lkhNo}`}
+          badge={<Status s={r.status} />}
+          fields={[
+            ["Kwitansi", r.receiptNo], ["Kolektor", r.collName], ["Received", fmtMoney(r.receivedAmt)],
+            ["Amount (kasir)", r.reconAmount == null ? null : fmtMoney(r.reconAmount)],
+            ["Difference", r.difference == null ? null : fmtMoney(r.difference)], ["Notes", r.notes],
+          ]}
+        />
+      )}
+    />
+  );
+}

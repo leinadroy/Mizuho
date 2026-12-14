@@ -10,26 +10,27 @@ type SP = Record<string, string | string[] | undefined>;
  * Data satu halaman dari database aplikasi lama: pilihan filter + list dari API.
  * Error (mis. database lama tidak bisa dihubungi) jadi pesan di halaman, bukan crash.
  */
-async function loadWith<T, O>(optionsPath: string, empty: O, apiPath: string, sp: SP, keys: string[], defaults: { pageSize?: number }) {
+async function loadWith<T, O, E extends object>(optionsPath: string, empty: O, apiPath: string, sp: SP, keys: string[], defaults: { pageSize?: number }) {
   const { page, pageSize, qs } = listQuery(sp, { ...defaults, keys });
   const [options, list] = await Promise.all([
     runAction(() => apiFetch<O>(optionsPath)),
-    runAction(() => apiFetch<ListResponse<T>>(`${apiPath}?${qs}`)),
+    runAction(() => apiFetch<ListResponse<T> & E>(`${apiPath}?${qs}`)),
   ]);
   const opts = options.ok ? options.data! : empty;
   const error = !list.ok ? list.error : !options.ok ? options.error : undefined;
-  const result = list.ok ? list.data! : { data: [], total: 0, page, pageSize };
+  // `E`: kolom tambahan di respons list (mis. `summary`), kosong bila list gagal dimuat.
+  const result: ListResponse<T> & Partial<E> = list.ok ? list.data! : { ...({} as Partial<E>), data: [], total: 0, page, pageSize };
   return { page, pageSize, result, error, options: opts, param: (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "") };
 }
 
-/** Halaman Supervisor (pilihan filter: cabang & kolektor). */
-export function loadList<T>(apiPath: string, sp: SP, keys: string[], defaults: { pageSize?: number } = {}) {
-  return loadWith<T, SupervisorOptions>("/supervisor/options", { branches: [], collectors: [] }, apiPath, sp, keys, defaults);
+/** Halaman Supervisor dan Cashier (pilihan filter: cabang & kolektor). */
+export function loadList<T, E extends object = object>(apiPath: string, sp: SP, keys: string[], defaults: { pageSize?: number } = {}) {
+  return loadWith<T, SupervisorOptions, E>("/supervisor/options", { branches: [], collectors: [] }, apiPath, sp, keys, defaults);
 }
 
 /** Halaman Administrator (pilihan filter: role & cabang). */
 export function loadAdminList<T>(apiPath: string, sp: SP, keys: string[], defaults: { pageSize?: number } = {}) {
-  return loadWith<T, AdministratorOptions>("/administrator/options", { roles: [], branches: [] }, apiPath, sp, keys, defaults);
+  return loadWith<T, AdministratorOptions, object>("/administrator/options", { roles: [], branches: [] }, apiPath, sp, keys, defaults);
 }
 
 export function branchItems(o: { branches: { id: string; name: string }[] }): SearchSelectItem[] {

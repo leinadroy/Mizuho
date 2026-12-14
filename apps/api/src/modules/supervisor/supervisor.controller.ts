@@ -1,6 +1,6 @@
 import { Controller, ForbiddenException, Get, Param, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { canView, SUPERVISOR_KEYS } from '@mizuho/shared';
+import { canView, CASHIER_KEYS, SUPERVISOR_KEYS } from '@mizuho/shared';
 import { CurrentUser, Menu } from '../../common/decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { PositionQueryDto, SupervisorQueryDto } from './supervisor.dto.js';
@@ -16,11 +16,11 @@ import { SupervisorService } from './supervisor.service.js';
 export class SupervisorController {
   constructor(private readonly service: SupervisorService) {}
 
-  /** Pilihan filter cabang & kolektor; untuk user yang boleh melihat minimal satu halaman Supervisor. */
+  /** Pilihan filter (dipakai juga oleh halaman Cashier) cabang & kolektor; untuk user yang boleh melihat minimal satu halaman Supervisor. */
   @Get('options')
   options(@CurrentUser() user: AuthUser) {
-    if (!SUPERVISOR_KEYS.some((k) => canView(user.access, k))) {
-      throw new ForbiddenException('Role Anda tidak memiliki akses ke menu Supervisor.');
+    if (![...SUPERVISOR_KEYS, ...CASHIER_KEYS].some((k) => canView(user.access, k))) {
+      throw new ForbiddenException('Role Anda tidak memiliki akses ke menu Supervisor atau Cashier.');
     }
     return this.service.options();
   }

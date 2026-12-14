@@ -35,6 +35,11 @@ export const MENU: MenuEntry[] = [
     ],
   },
   {
+    label: 'Cashier',
+    icon: 'wallet',
+    children: [{ key: 'cashier-reconcile', label: 'Reconcile', href: '/cashier/reconcile' }],
+  },
+  {
     label: 'Administrator',
     icon: 'settings',
     children: [
