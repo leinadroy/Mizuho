@@ -1,0 +1,25 @@
+# ── Rahasia ──────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ── Dependensi & hasil build ───────────────────────────────
+node_modules/
+.next/
+dist/
+out/
+coverage/
+apps/api/src/generated/
+*.tsbuildinfo
+next-env.d.ts
+__pycache__/
+*.pyc
+.venv/
+
+# ── Editor / OS / lokal Claude ────────────────────────────
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
+npm-debug.log*

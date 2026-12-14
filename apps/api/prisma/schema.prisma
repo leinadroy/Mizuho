@@ -1,0 +1,17 @@
+// Skema database Mizuho (Microsoft SQL Server).
+// Konvensi: model PascalCase, field camelCase, di-map ke nama tabel/kolom database dengan @@map/@map.
+// Tipe SQL Server: teks @db.NVarChar(n), tanggal/jam @db.DateTime2, uang @db.Decimal(18, 2).
+// URL koneksi dibaca dari DATABASE_URL (prisma.config.ts), bukan dari file ini.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlserver"
+}
+
+// Model ditambahkan per fitur. Kalau database sudah ada, ambil strukturnya dengan: npm run db:pull
