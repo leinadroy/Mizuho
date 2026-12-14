@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChartColumn, ChevronRight, ClipboardCheck, FileText, House, LogOut, Menu as MenuIcon, Settings, Shield, Wallet, Table2, UserRound, type LucideIcon } from "lucide-react";
+import { ChartColumn, ChevronRight, ClipboardCheck, FileText, House, LogOut, Menu as MenuIcon, Settings, Shield, Smartphone, Wallet, Table2, UserRound, type LucideIcon } from "lucide-react";
+import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -12,7 +13,7 @@ export type NavLeaf = { key: string; label: string; href: string; icon?: string 
 export type NavGroup = { label: string; icon: string; children: NavLeaf[] };
 export type NavEntry = NavLeaf | NavGroup;
 
-const ICONS: Record<string, LucideIcon> = { chart: ChartColumn, clipboard: ClipboardCheck, file: FileText, settings: Settings, wallet: Wallet, home: House, table: Table2, shield: Shield, user: UserRound };
+const ICONS: Record<string, LucideIcon> = { chart: ChartColumn, clipboard: ClipboardCheck, file: FileText, settings: Settings, phone: Smartphone, wallet: Wallet, home: House, table: Table2, shield: Shield, user: UserRound };
 const isGroup = (e: NavEntry): e is NavGroup => "children" in e;
 
 /** Href aktif = prefix terpanjang yang cocok dengan path sekarang. */
@@ -90,7 +91,7 @@ export function AppShell({ nav, user, children }: {
         <Button variant="ghost" size="icon" className="md:hidden" aria-label="Buka menu" onClick={() => setMobileOpen(true)}>
           <MenuIcon className="size-5" />
         </Button>
-        <Link href="/" className="text-lg font-semibold tracking-tight text-primary">Mizuho</Link>
+        <Link href="/" aria-label="Beranda"><Logo className="h-8 md:h-10" priority /></Link>
         <div className="ml-auto hidden text-sm text-muted-foreground sm:block">
           {user.fullName} <span className="text-xs">({user.roleName})</span>
         </div>

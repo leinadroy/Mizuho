@@ -33,7 +33,7 @@ the database is SQL Server, not MariaDB, and there is no legacy schema to preser
 SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), databases `mizuho` and `mizuho_shadow`
 (for `prisma migrate dev`), login `mizuho_app`. Node can't do its old TLS, so the local URL uses `encrypt=false`.
 
-## Legacy database (Dashboard, Supervisor, Cashier, Report and Administrator modules)
+## Legacy database (Dashboard, Supervisor, Cashier, Report, Administrator and Mobile Setup modules)
 
 - `LEGACY_DATABASE_URL` points at the old mobile-collection database (SQL Server 2016). `src/legacy/legacy-db.service.ts`
   is a separate, lazily created PrismaClient used only for `$queryRaw` SELECTs (`query()` rejects anything else);
@@ -56,6 +56,10 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
   HP status from `mc_task_log` task codes (T_01 login, T_02 pull, T_04 push, T_05 close batch). Charts are plain HTML
   bullet bars (`components/dashboard/bullet-bars.tsx`, one series colour + grey target track), no chart library.
   Server components pass the number format by name, not as a function.
+- Mobile Setup: key/value table `dbo.mc_mst_mobile_setup`; labels and groups in `packages/shared/src/mobile-setup.ts`.
+  Values of keys matching `SECRET_KEY_PATTERN` (PASSWORD, TOKEN, …) are never selected, only flagged `masked`.
+- Logo: `apps/web/public/mizuho-logo.png` (from the legacy login page, background made transparent), via `components/logo.tsx`;
+  `proxy.ts` lets `*.png` through without login.
 - SQL Server 2016: no `STRING_AGG`, `CONCAT_WS`, `TRIM`; `mc_trn_coll_pos` (1.7M rows) is indexed by `coll_code` only.
 
 ## Not decided yet

@@ -72,6 +72,7 @@ export const MENU: MenuEntry[] = [
       { key: 'cancel-approve', label: 'Cancel Approve', href: '/administrator/cancel-approve' },
     ],
   },
+  { key: 'mobile-setup', label: 'Mobile Setup', icon: 'phone', href: '/mobile-setup' },
   {
     label: 'Data',
     icon: 'table',

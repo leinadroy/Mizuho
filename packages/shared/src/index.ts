@@ -7,3 +7,4 @@ export * from './administrator.js';
 export * from './cashier.js';
 export * from './reports.js';
 export * from './dashboard.js';
+export * from './mobile-setup.js';
