@@ -22,3 +22,15 @@ export function fmtSize(bytes: number | null | undefined): string {
   if (!bytes) return "";
   return bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
+
+/** Teks waktu lokal dari database lama 'YYYY-MM-DD HH:MM:SS' → '19 Okt 2026 21.00' (tanpa konversi zona waktu). */
+export function fmtLocal(s: string | null | undefined): string {
+  if (!s) return "";
+  const time = s.slice(11, 16).replace(":", ".");
+  return time ? `${fmtDate(s)} ${time}` : fmtDate(s);
+}
+
+/** Jam saja dari 'YYYY-MM-DD HH:MM:SS' → '21.00'. */
+export function fmtTime(s: string | null | undefined): string {
+  return s ? s.slice(11, 16).replace(":", ".") : "";
+}

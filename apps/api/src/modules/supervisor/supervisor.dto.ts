@@ -1,0 +1,56 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ListQueryDto } from '../../common/list-query.dto.js';
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_MSG = 'Format tanggal harus YYYY-MM-DD.';
+
+/** Filter list Supervisor; tidak semua filter dipakai di setiap endpoint. */
+export class SupervisorQueryDto extends ListQueryDto {
+  @ApiPropertyOptional({ description: 'branch_id cabang' })
+  @IsOptional() @IsString() @MaxLength(10)
+  branch?: string;
+
+  @ApiPropertyOptional({ description: 'NIK kolektor (coll_nik)' })
+  @IsOptional() @IsString() @MaxLength(20)
+  collector?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional() @IsString() @MaxLength(30)
+  status?: string;
+
+  @ApiPropertyOptional({ example: '2026-10-01' })
+  @IsOptional() @Matches(DATE, { message: DATE_MSG }) @IsISO8601({ strict: true }, { message: 'Tanggal tidak valid.' })
+  dateFrom?: string;
+
+  @ApiPropertyOptional({ example: '2026-10-31' })
+  @IsOptional() @Matches(DATE, { message: DATE_MSG }) @IsISO8601({ strict: true }, { message: 'Tanggal tidak valid.' })
+  dateTo?: string;
+
+  @ApiPropertyOptional({ description: 'Jenis dokumen: CC, SP1, SP2, SP3, SPK' })
+  @IsOptional() @IsString() @MaxLength(10)
+  docType?: string;
+
+  @ApiPropertyOptional({ description: '1 = sudah terkirim, 0 = belum (Approve CC)' })
+  @IsOptional() @IsIn(['0', '1'])
+  delivered?: string;
+}
+
+export class PositionQueryDto extends SupervisorQueryDto {
+  @ApiPropertyOptional({ enum: ['last', 'history'], default: 'last' })
+  @IsOptional() @IsIn(['last', 'history'])
+  mode: 'last' | 'history' = 'last';
+
+  @ApiPropertyOptional({ example: '2026-10-02' })
+  @IsOptional() @Matches(DATE, { message: DATE_MSG }) @IsISO8601({ strict: true }, { message: 'Tanggal tidak valid.' })
+  date?: string;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 23, default: 0 })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(23)
+  hourFrom: number = 0;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 24, default: 24 })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(24)
+  hourTo: number = 24;
+}

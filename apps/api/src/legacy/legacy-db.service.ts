@@ -1,0 +1,88 @@
+import { Injectable, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
+import { PrismaMssql } from '@prisma/adapter-mssql';
+import { Prisma, PrismaClient } from '../generated/prisma/client.js';
+import type { ListQueryDto } from '../common/list-query.dto.js';
+import { paginated } from '../common/list-query.dto.js';
+
+const { sql, join, empty, raw } = Prisma;
+export { sql, join, empty, raw };
+export type Sql = Prisma.Sql;
+
+/** `WHERE a AND b …` dari daftar kondisi (kosong → tanpa WHERE). */
+export function where(conds: Sql[]): Sql {
+  return conds.length ? sql`WHERE ${join(conds, ' AND ')}` : empty;
+}
+
+/** Kondisi kolom datetime berada pada rentang tanggal 'YYYY-MM-DD' (inklusif). */
+export function dateRange(column: string, from?: string, to?: string): Sql[] {
+  const c = raw(column);
+  const out: Sql[] = [];
+  if (from) out.push(sql`${c} >= CAST(${from} AS date)`);
+  if (to) out.push(sql`${c} < DATEADD(day, 1, CAST(${to} AS date))`);
+  return out;
+}
+
+/** Pola LIKE dengan wildcard di-escape ([%], [_], [[]). */
+export function like(s: string): string {
+  return `%${s.replace(/[[%_]/g, (m) => `[${m}]`)}%`;
+}
+
+export interface PageSort {
+  /** Alias kolom yang boleh dipakai untuk sort (nama properti hasil query). */
+  allowed: readonly string[];
+  default: string;
+  defaultOrder?: 'asc' | 'desc';
+  /** Kolom tambahan supaya urutan stabil antar halaman (OFFSET/FETCH). */
+  tiebreak?: readonly string[];
+}
+
+/** 'YYYY-MM-DD' → tanggal berikutnya (untuk batas atas rentang pada kolom teks). */
+export function nextDay(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Koneksi ke database aplikasi lama, HANYA BACA.
+ * Mizuho tidak pernah menjalankan migrasi atau menulis ke database ini; semua query lewat `query()` yang
+ * menolak SQL selain SELECT / WITH. Database ini juga dibaca sistem inti, jadi jangan ubah strukturnya.
+ * URL di `LEGACY_DATABASE_URL` (apps/api/.env); sebaiknya pakai login dengan role db_datareader saja.
+ */
+@Injectable()
+export class LegacyDbService implements OnModuleDestroy {
+  private client?: PrismaClient;
+
+  private get db(): PrismaClient {
+    if (!this.client) {
+      const url = process.env.LEGACY_DATABASE_URL;
+      if (!url) throw new ServiceUnavailableException('Database aplikasi lama belum diatur (LEGACY_DATABASE_URL di apps/api/.env).');
+      this.client = new PrismaClient({ adapter: new PrismaMssql(url) });
+    }
+    return this.client;
+  }
+
+  async query<T>(q: Sql): Promise<T[]> {
+    if (!/^\s*(SELECT|WITH)\b/i.test(q.strings[0] ?? '')) {
+      throw new Error('LegacyDbService hanya menjalankan query SELECT.');
+    }
+    return this.db.$queryRaw<T[]>(q);
+  }
+
+  /** List berhalaman: `inner` adalah SELECT tanpa ORDER BY; sort hanya dari daftar alias yang diizinkan. */
+  async page<T>(inner: Sql, q: ListQueryDto, s: PageSort) {
+    const useReq = !!q.sort && s.allowed.includes(q.sort);
+    const col = useReq ? q.sort! : s.default;
+    const dir = (useReq ? q.order : s.defaultOrder ?? 'asc') === 'desc' ? 'DESC' : 'ASC';
+    const order = raw([`x.[${col}] ${dir}`, ...(s.tiebreak ?? []).filter((t) => t !== col).map((t) => `x.[${t}] ASC`)].join(', '));
+    const [count] = await this.query<{ n: number }>(sql`SELECT COUNT(*) AS n FROM (${inner}) x`);
+    const data = await this.query<T>(
+      sql`SELECT * FROM (${inner}) x ORDER BY ${order} OFFSET ${q.skip} ROWS FETCH NEXT ${q.pageSize} ROWS ONLY`,
+    );
+    return paginated(data, Number(count?.n ?? 0), q);
+  }
+
+  async onModuleDestroy() {
+    await this.client?.$disconnect();
+  }
+}

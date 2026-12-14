@@ -23,3 +23,10 @@ __pycache__/
 Thumbs.db
 .claude/settings.local.json
 npm-debug.log*
+
+# Catatan akses pribadi (berisi password) — jangan di-commit
+mizuho_main.txt
+
+# Catatan internal aplikasi lama (host, nama cabang, struktur DB) — repo publik
+Docs/modul-aplikasi-lama.md
+Docs/struktur-database-lama.md

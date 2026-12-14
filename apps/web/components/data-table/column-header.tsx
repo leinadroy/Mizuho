@@ -14,3 +14,11 @@ export function SortHeader<T>({ column, title }: { column: Column<T, unknown>; t
     </Button>
   );
 }
+
+/** Potongan ColumnDef untuk kolom yang bisa di-sort: `{ accessorKey: "x", ...sortable<Row>("Judul") }`. */
+export function sortable<T>(title: string) {
+  return {
+    header: ({ column }: { column: Column<T, unknown> }) => <SortHeader column={column} title={title} />,
+    meta: { label: title },
+  };
+}
