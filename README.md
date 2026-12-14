@@ -1,24 +1,102 @@
 # Mizuho
 
-Monorepo aplikasi Mizuho: Next.js (web) → NestJS (API) → SQL Server. Tech stack dan konvensi kode:
-[Docs/tech-stack.md](Docs/tech-stack.md).
+Monorepo aplikasi **Mizuho**: web Next.js, REST API NestJS, dan database Microsoft SQL Server, semuanya TypeScript.
 
-## Isi repo
+> Status: **kerangka awal**. Fitur bisnis, login, dan hak akses belum dibuat.
 
-| Folder | Isi |
+## Tech stack
+
+| Lapisan | Teknologi |
 |---|---|
-| `apps/api/` | REST API: NestJS 12 + Prisma 7 (`@prisma/adapter-mssql`), port **4000** |
-| `apps/web/` | Web: Next.js 16 + Tailwind + shadcn/ui + TanStack Table, port **3001** |
-| `packages/shared/` | Type/DTO bersama (ESM), mis. `ListParams`, `ListResponse` |
-| `tools/` | Script pendukung |
-| `Docs/` | Dokumentasi |
+| Web | Next.js 16 (App Router), port **3001** |
+| UI | Tailwind CSS 4, shadcn/ui (base-nova), TanStack Table (Data Table), react-hook-form + zod |
+| API | NestJS 12, class-validator, Swagger, port **4000** |
+| ORM | Prisma 7 + `@prisma/adapter-mssql` |
+| Database | Microsoft SQL Server |
+| Kode bersama | `packages/shared` (`@mizuho/shared`) |
+
+Detail dan konvensi kode: [Docs/tech-stack.md](Docs/tech-stack.md).
+
+## Arsitektur
+
+```
+Browser
+  │
+  ▼
+Next.js  (apps/web)      halaman & UI; tidak pernah mengakses database langsung
+  │  REST / JSON
+  ▼
+NestJS   (apps/api)      business logic, validasi, REST API (/api, Swagger di /api/docs)
+  │  Prisma Client
+  ▼
+SQL Server               data aplikasi
+```
+
+## Struktur folder
+
+```
+Mizuho/
+├── apps/
+│   ├── api/                  # NestJS
+│   │   ├── prisma/schema.prisma
+│   │   └── src/
+│   │       ├── common/       # ListQueryDto, filter error DB, serializer
+│   │       ├── prisma/       # PrismaService + adapter SQL Server
+│   │       └── modules/      # 1 folder per fitur (belum ada)
+│   └── web/                  # Next.js
+│       ├── app/              # halaman (App Router)
+│       ├── components/ui/    # komponen shadcn/ui
+│       ├── components/data-table/
+│       └── lib/              # apiFetch, listQuery
+├── packages/shared/          # type/DTO bersama web & api
+├── Docs/                     # dokumentasi
+└── tools/                    # script pendukung
+```
 
 ## Menjalankan di lokal
 
-Kebutuhan: Node.js 22+, npm, SQL Server (lokal atau server) dengan login SQL Server Authentication dan TCP/IP aktif.
+### Kebutuhan
 
-1. Salin `apps/api/.env.example` → `apps/api/.env`, isi `DATABASE_URL`.
-2. Salin `apps/web/.env.example` → `apps/web/.env.local`.
+- Node.js 22+ dan npm
+- SQL Server (Express/Developer lokal, Docker `mcr.microsoft.com/mssql/server`, atau server) dengan
+  **SQL Server Authentication** dan **TCP/IP** aktif
+
+### 1. Siapkan database
+
+Contoh lewat `sqlcmd` (ganti nama dan password):
+
+```sql
+CREATE DATABASE mizuho;
+GO
+CREATE LOGIN mizuho_app WITH PASSWORD = 'GantiPasswordKuat!1';
+GO
+USE mizuho;
+CREATE USER mizuho_app FOR LOGIN mizuho_app;
+ALTER ROLE db_owner ADD MEMBER mizuho_app;
+GO
+```
+
+### 2. Isi file env
+
+Salin file contoh, lalu isi nilainya (file `.env` tidak di-commit):
+
+```powershell
+Copy-Item apps/api/.env.example apps/api/.env
+```
+
+```powershell
+Copy-Item apps/web/.env.example apps/web/.env.local
+```
+
+Format `DATABASE_URL` di `apps/api/.env`:
+
+```
+sqlserver://localhost:1433;database=mizuho;user=mizuho_app;password=GANTI;encrypt=true;trustServerCertificate=true
+```
+
+`trustServerCertificate=true` hanya untuk development.
+
+### 3. Install dan jalankan
 
 ```powershell
 npm run install:all
@@ -32,25 +110,43 @@ npm run dev:api
 npm run dev:web
 ```
 
-Buka http://localhost:3001. Halaman awal menampilkan status web, API, dan koneksi database.
-API: http://localhost:4000/api, Swagger: http://localhost:4000/api/docs, health: http://localhost:4000/api/health.
+| URL | Isi |
+|---|---|
+| http://localhost:3001 | Web; halaman awal menampilkan status web, API, dan database |
+| http://localhost:4000/api/health | Cek API dan koneksi SQL Server |
+| http://localhost:4000/api/docs | Swagger |
 
-- Setelah mengubah `packages/shared`, jalankan `npm run build:shared`.
-- Setelah mengubah `apps/api/prisma/schema.prisma`, jalankan `npm --prefix apps/api run db:generate`
-  (atau `db:migrate` untuk membuat migrasi; `db:pull` untuk mengambil struktur dari database yang sudah ada).
+## Script
+
+| Perintah (dari root) | Fungsi |
+|---|---|
+| `npm run install:all` | Install semua package dan build `packages/shared` |
+| `npm run dev:api` | API mode watch |
+| `npm run dev:web` | Web mode dev |
+| `npm run build:shared` | Build ulang `packages/shared` setelah diubah |
+| `npm run build` | Build shared, API, dan web |
+
+| Perintah (di `apps/api`) | Fungsi |
+|---|---|
+| `npm run db:generate` | Generate Prisma Client setelah mengubah `schema.prisma` |
+| `npm run db:migrate` | Buat dan jalankan migrasi (database baru) |
+| `npm run db:pull` | Ambil struktur dari database yang sudah ada |
+| `npm run db:studio` | Buka Prisma Studio |
+
+Hentikan dev server sebelum `npm run build` (build menulis ulang `.next` dan `dist`).
 
 ## Menambah fitur
 
-- API: `apps/api/src/modules/<fitur>/` berisi `<fitur>.module.ts`, `.controller.ts`, `.service.ts`, `dto/`;
-  daftarkan module di `src/app.module.ts`. Endpoint list menerima `ListQueryDto` dan mengembalikan `paginated(...)`
-  (`src/common/list-query.dto.ts`).
-- Web: halaman di `apps/web/app/`, data lewat `apiFetch` (`lib/api.ts`), tabel pakai `DataTable`
-  (`components/data-table/`) dengan parameter dari `listQuery` (`lib/list-params.ts`).
+1. **Database:** tambah model di `apps/api/prisma/schema.prisma` (model PascalCase, field camelCase, `@@map`/`@map`
+   ke nama tabel/kolom), lalu `npm run db:migrate`.
+2. **API:** buat `apps/api/src/modules/<fitur>/` berisi `<fitur>.module.ts`, `.controller.ts`, `.service.ts`, dan
+   `dto/`, lalu daftarkan module di `src/app.module.ts`. Endpoint list menerima `ListQueryDto` dan mengembalikan
+   `paginated(data, total, query)` → `{ data, total, page, pageSize }`.
+3. **Shared:** type yang dipakai web dan API taruh di `packages/shared/src`, lalu `npm run build:shared`.
+4. **Web:** buat halaman di `apps/web/app/`, ambil data dengan `apiFetch` (`lib/api.ts`), tampilkan dengan
+   `DataTable` (`components/data-table/`) memakai parameter dari `listQuery` (`lib/list-params.ts`).
 
-## Build
+## Keamanan
 
-```powershell
-npm run build
-```
-
-Hentikan dev server sebelum build (build menulis ulang `.next` dan `dist`).
+- Repo ini **publik**: jangan commit file `.env`, password, atau data asli.
+- Template konfigurasi ada di `apps/api/.env.example` dan `apps/web/.env.example`.
