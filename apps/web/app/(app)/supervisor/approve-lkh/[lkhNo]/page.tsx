@@ -10,6 +10,7 @@ import { apiFetch, runAction } from "@/lib/api";
 import { fmtDate, fmtLocal, fmtMoney } from "@/lib/format";
 import { getAccess } from "@/lib/session";
 import { LoadError, ReadOnlyNote } from "@/lib/legacy-list";
+import { ApproveLkhButton } from "../approve-button";
 import { dataStatusLabel, LkhStatusBadge } from "../lkh-status";
 
 export const metadata: Metadata = { title: "Detail LKH" };
@@ -37,7 +38,8 @@ export default async function LkhDetailPage({ params }: PageProps<"/supervisor/a
 
   return (
     <div className="space-y-4">
-      <PageHeader title={`LKH ${h.lkhNo}`} description="Detail penugasan dan hasil kunjungan." actions={back} />
+      <PageHeader title={`LKH ${h.lkhNo}`} description="Detail penugasan dan hasil kunjungan."
+        actions={<div className="flex gap-2">{back}{h.status === "NEED_APPROVAL" && <ApproveLkhButton lkhNo={h.lkhNo} />}</div>} />
       <ReadOnlyNote />
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-lg border p-4 text-sm md:grid-cols-4">
         {info.map(([label, value]) => (

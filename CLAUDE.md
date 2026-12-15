@@ -44,7 +44,10 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
   `hasDate()`), so they are not shifted by time zones; web formats them with `fmtLocal`/`fmtDate`. Columns without indexes (e.g. `ldv_no` in `mc_trn_photo`, `vmf_trn_rvcoll_comment`) are only
   queried for the rows of the current page.
 - Supervisor, Cashier and Administrator pages are read-only for now; approve/validate/reconcile/user-edit buttons need the exact write
-  rules confirmed first. Never select the password columns of `mc_mst_users` (`user_pwd`, `encrypted_pwd`), with one exception:
+  rules confirmed first.
+  Approve LKH shows an Approve button (`supervisor/approve-lkh/approve-button.tsx`) on NEED_APPROVAL LKHs that only opens
+  a "not active yet" dialog: no API call, no write. The legacy write rule is known (App_Status='APP', Data_Status='HOLD',
+  lastupdate_by/timestamp; a job then sends it to core IFIN) but waits for the user's go-ahead. Never select the password columns of `mc_mst_users` (`user_pwd`, `encrypted_pwd`), with one exception:
   `apps/api/scripts/import-legacy-users.ts` (`npm --prefix apps/api run db:import-legacy-users [-- --apply]`) copies the
   web users (ADM, ADMHO, AMH, ARH, BRO, CSH, SPU, SPV) into AppUser, one role per legacy type (no menu access). `user_pwd`
   is plaintext and goes straight into bcrypt; users without it (MD5 only) or with status `N` are created inactive.

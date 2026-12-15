@@ -7,6 +7,7 @@ import { sortable } from "@/components/data-table/column-header";
 import { DataTable } from "@/components/data-table/data-table";
 import { RecordCard } from "@/components/data-table/record-card";
 import { fmtDate, fmtLocal } from "@/lib/format";
+import { ApproveLkhButton } from "./approve-button";
 import { dataStatusLabel, LkhStatusBadge } from "./lkh-status";
 
 const sort = sortable<LkhRow>;
@@ -29,6 +30,10 @@ const columns: ColumnDef<LkhRow, unknown>[] = [
   },
   { accessorKey: "closeBatchDate", ...sort("Close Batch"), cell: ({ row }) => <span className="whitespace-nowrap">{fmtLocal(row.original.closeBatchDate)}</span> },
   { accessorKey: "dataStatus", header: "Kirim ke Inti", enableSorting: false, cell: ({ row }) => dataStatusLabel(row.original.dataStatus) },
+  {
+    id: "action", header: "", enableSorting: false,
+    cell: ({ row }) => (row.original.status === "NEED_APPROVAL" ? <ApproveLkhButton lkhNo={row.original.lkhNo} size="sm" /> : null),
+  },
 ];
 
 export function LkhTable(props: { data: LkhRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode }) {
