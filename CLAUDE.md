@@ -36,8 +36,8 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
 ## Legacy database (Dashboard, Supervisor, Cashier, Report, Administrator and Mobile Setup modules)
 
 - `LEGACY_DATABASE_URL` points at the old mobile-collection database (SQL Server 2016). `src/legacy/legacy-db.service.ts`
-  is a separate, lazily created PrismaClient used only for `$queryRaw` SELECTs (`query()` rejects anything else);
-  `page()` wraps a SELECT with COUNT + OFFSET/FETCH and whitelisted sort aliases. Never migrate or write to it.
+  is a separate, lazily created PrismaClient: `query()` runs SELECTs only, `update()` is the one guarded write path;
+  `page()` wraps a SELECT with COUNT + OFFSET/FETCH and whitelisted sort aliases. Never migrate it; never write except through `update()`.
 - Tables live in schemas `dbo`, `inoutbnd` (`vmf_out_*` from core, `vmf_in_*` from phones), `mjp`; no foreign keys.
   Notes: `Docs/struktur-database-lama.md`, `Docs/modul-aplikasi-lama.md` (both kept out of git: internal details).
 - Return dates as text with the `dt()`/`d()` helpers (they also blank GeneXus' empty date 1753-01-01; test with
@@ -45,9 +45,12 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
   queried for the rows of the current page.
 - Supervisor, Cashier and Administrator pages are read-only for now; approve/validate/reconcile/user-edit buttons need the exact write
   rules confirmed first.
-  Approve LKH shows an Approve button (`supervisor/approve-lkh/approve-button.tsx`) on NEED_APPROVAL LKHs that only opens
-  a "not active yet" dialog: no API call, no write. The legacy write rule is known (App_Status='APP', Data_Status='HOLD',
-  lastupdate_by/timestamp; a job then sends it to core IFIN) but waits for the user's go-ahead. Never select the password columns of `mc_mst_users` (`user_pwd`, `encrypted_pwd`), with one exception:
+  Approve LKH is the only write: `POST /supervisor/lkh/:lkhNo/approve` (edit right on `approve-lkh`) sets App_Status='APP',
+  Data_Status='HOLD', lastupdate_by = Mizuho username (20 chars), lastupdate_timestamp, only for close_batch='Y' and not yet
+  APP; a legacy job then sends it to core IFIN. All legacy writes go through `LegacyDbService.update()`, which refuses
+  unless `LEGACY_WRITE_ENABLED=true` in `apps/api/.env`. The user chose to keep it `false` (2026-12-15): never turn it on
+  or test a real approve without the user saying so. Web: `GET /supervisor/write-status` picks the button mode
+  (off / no-access / on). Never select the password columns of `mc_mst_users` (`user_pwd`, `encrypted_pwd`), with one exception:
   `apps/api/scripts/import-legacy-users.ts` (`npm --prefix apps/api run db:import-legacy-users [-- --apply]`) copies the
   web users (ADM, ADMHO, AMH, ARH, BRO, CSH, SPU, SPV) into AppUser, one role per legacy type (no menu access). `user_pwd`
   is plaintext and goes straight into bcrypt; users without it (MD5 only) or with status `N` are created inactive.

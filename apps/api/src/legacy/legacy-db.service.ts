@@ -58,6 +58,15 @@ export function nextDay(iso: string): string {
  * menolak SQL selain SELECT / WITH. Database ini juga dibaca sistem inti, jadi jangan ubah strukturnya.
  * URL di `LEGACY_DATABASE_URL` (apps/api/.env); sebaiknya pakai login dengan role db_datareader saja.
  */
+/** Saklar tulis ke database lama (`LEGACY_WRITE_ENABLED=true` di apps/api/.env); bawaan: mati. */
+export const legacyWriteEnabled = () => process.env.LEGACY_WRITE_ENABLED?.trim().toLowerCase() === 'true';
+
+export function assertLegacyWrite() {
+  if (!legacyWriteEnabled()) {
+    throw new ServiceUnavailableException('Perubahan data ke aplikasi lama belum diaktifkan (LEGACY_WRITE_ENABLED di apps/api/.env).');
+  }
+}
+
 @Injectable()
 export class LegacyDbService implements OnModuleDestroy {
   private client?: PrismaClient;
@@ -69,6 +78,17 @@ export class LegacyDbService implements OnModuleDestroy {
       this.client = new PrismaClient({ adapter: new PrismaMssql(url) });
     }
     return this.client;
+  }
+
+  /**
+   * Satu-satunya jalur tulis ke database lama: hanya UPDATE, dan hanya bila saklar `LEGACY_WRITE_ENABLED=true`
+   * di apps/api/.env. Saklar dicek sebelum koneksi dibuka, jadi selama `false` tidak ada yang ditulis.
+   * Mengembalikan jumlah baris yang berubah.
+   */
+  async update(q: Sql): Promise<number> {
+    assertLegacyWrite();
+    if (!/^\s*UPDATE\b/i.test(q.strings[0] ?? '')) throw new Error('LegacyDbService.update hanya menjalankan UPDATE.');
+    return this.db.$executeRaw(q);
   }
 
   async query<T>(q: Sql): Promise<T[]> {

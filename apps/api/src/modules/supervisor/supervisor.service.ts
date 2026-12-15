@@ -1,9 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type {
   CcRow, DocumentRow, LkhContractRow, LkhDetail, LkhRow, MonitoringRow, PositionRow, ReceiptRow, SktRow, SupervisorOptions,
 } from '@mizuho/shared';
 import { paginated } from '../../common/list-query.dto.js';
-import { d, dateRange, dt, empty, hasDate, join, LegacyDbService, like, nextDay, sql, where, type Sql } from '../../legacy/legacy-db.service.js';
+import { assertLegacyWrite, d, dateRange, dt, empty, hasDate, join, LegacyDbService, like, nextDay, sql, where, type Sql } from '../../legacy/legacy-db.service.js';
 import type { PositionQueryDto, SupervisorQueryDto } from './supervisor.dto.js';
 
 const DT = dt;
@@ -21,10 +21,12 @@ const searchOf = (q: SupervisorQueryDto) => (q.search?.trim() ? like(q.search.tr
 
 /**
  * Halaman Supervisor, dibaca dari database aplikasi lama (lihat Docs/struktur-database-lama.md).
- * Sengaja tidak ada operasi tulis: approve/validasi masih dilakukan di aplikasi lama.
+ * Satu-satunya operasi tulis: approve LKH (terkunci saklar LEGACY_WRITE_ENABLED); validasi lain masih di aplikasi lama.
  */
 @Injectable()
 export class SupervisorService {
+  private readonly logger = new Logger('ApproveLkh');
+
   constructor(private readonly db: LegacyDbService) {}
 
   async options(): Promise<SupervisorOptions> {
@@ -139,6 +141,28 @@ export class SupervisorService {
       r.totalContracts = t.get(r.lkhNo) ?? 0;
       r.visited = v.get(r.lkhNo) ?? 0;
     }
+  }
+
+  /**
+   * Approve LKH, persis seperti aplikasi lama: App_Status='APP', Data_Status='HOLD' (lalu job di server lama
+   * mengirimnya ke sistem inti dan mengubahnya jadi POST), lastupdate_by = username Mizuho (maks. 20 karakter).
+   * Hanya LKH yang sudah close batch dan belum di-approve. Terkunci saklar LEGACY_WRITE_ENABLED.
+   */
+  async approveLkh(lkhNo: string, username: string) {
+    assertLegacyWrite();
+    const [h] = await this.db.query<{ closeBatch: string | null; appStatus: string | null }>(
+      sql`SELECT close_batch AS closeBatch, App_Status AS appStatus FROM inoutbnd.vmf_in_lkh_header WHERE lkh_no = ${lkhNo}`,
+    );
+    if (!h) throw new NotFoundException(`LKH ${lkhNo} belum dikirim dari HP kolektor.`);
+    if (h.appStatus === 'APP') throw new ConflictException(`LKH ${lkhNo} sudah di-approve.`);
+    if (h.closeBatch !== 'Y') throw new ConflictException(`LKH ${lkhNo} belum close batch, belum bisa di-approve.`);
+    const n = await this.db.update(sql`
+      UPDATE inoutbnd.vmf_in_lkh_header
+      SET App_Status = 'APP', Data_Status = 'HOLD', lastupdate_by = ${username.slice(0, 20)}, lastupdate_timestamp = GETDATE()
+      WHERE lkh_no = ${lkhNo} AND close_batch = 'Y' AND (App_Status IS NULL OR App_Status <> 'APP')`);
+    if (n !== 1) throw new ConflictException(`LKH ${lkhNo} tidak bisa di-approve (statusnya baru saja berubah).`);
+    this.logger.log(`LKH ${lkhNo} di-approve oleh ${username}`);
+    return { lkhNo, status: 'APPROVED' as const };
   }
 
   async lkhDetail(lkhNo: string): Promise<LkhDetail> {

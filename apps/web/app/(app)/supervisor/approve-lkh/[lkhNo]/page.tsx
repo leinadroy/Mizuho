@@ -11,16 +11,20 @@ import { fmtDate, fmtLocal, fmtMoney } from "@/lib/format";
 import { getAccess } from "@/lib/session";
 import { LoadError, ReadOnlyNote } from "@/lib/legacy-list";
 import { ApproveLkhButton } from "../approve-button";
+import { approveMode } from "../approve-mode";
 import { dataStatusLabel, LkhStatusBadge } from "../lkh-status";
 
 export const metadata: Metadata = { title: "Detail LKH" };
 
 /** Isi satu LKH: kontrak, hasil kunjungan, janji bayar, dan pembayaran yang diterima. */
 export default async function LkhDetailPage({ params }: PageProps<"/supervisor/approve-lkh/[lkhNo]">) {
-  const { view } = await getAccess("approve-lkh");
+  const { view, edit } = await getAccess("approve-lkh");
   if (!view) return <><PageHeader title="Detail LKH" /><Forbidden /></>;
   const { lkhNo } = await params;
-  const res = await runAction(() => apiFetch<LkhDetail>(`/supervisor/lkh/${encodeURIComponent(decodeURIComponent(lkhNo))}`));
+  const [res, mode] = await Promise.all([
+    runAction(() => apiFetch<LkhDetail>(`/supervisor/lkh/${encodeURIComponent(decodeURIComponent(lkhNo))}`)),
+    approveMode(edit),
+  ]);
   const back = <Link href="/supervisor/approve-lkh" className={buttonVariants({ variant: "outline" })}><ArrowLeft /> Kembali</Link>;
   if (!res.ok) return <><PageHeader title="Detail LKH" actions={back} /><LoadError message={res.error} /></>;
 
@@ -39,8 +43,8 @@ export default async function LkhDetailPage({ params }: PageProps<"/supervisor/a
   return (
     <div className="space-y-4">
       <PageHeader title={`LKH ${h.lkhNo}`} description="Detail penugasan dan hasil kunjungan."
-        actions={<div className="flex gap-2">{back}{h.status === "NEED_APPROVAL" && <ApproveLkhButton lkhNo={h.lkhNo} />}</div>} />
-      <ReadOnlyNote />
+        actions={<div className="flex gap-2">{back}{h.status === "NEED_APPROVAL" && <ApproveLkhButton lkhNo={h.lkhNo} mode={mode} />}</div>} />
+      {mode !== "on" && <ReadOnlyNote />}
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-lg border p-4 text-sm md:grid-cols-4">
         {info.map(([label, value]) => (
           <div key={label}>

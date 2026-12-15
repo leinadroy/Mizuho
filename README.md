@@ -181,6 +181,9 @@ menu lain tetap jalan.
 - **Baca saja.** `apps/api/src/legacy/legacy-db.service.ts` hanya menjalankan `SELECT`/`WITH`; Mizuho tidak pernah
   menjalankan migrasi ke database itu. Approve, validasi, input rekon kasir, dan pengelolaan user lama masih dikerjakan
   di aplikasi lama.
+- Tombol **Approve LKH** sudah lengkap tapi terkunci: selama `LEGACY_WRITE_ENABLED=false` di `apps/api/.env`, klik hanya
+  menampilkan pesan "belum diaktifkan" dan tidak ada yang ditulis. Untuk mengaktifkan: ubah ke `true`, restart API, dan beri
+  role hak **ubah** pada menu Approve LKH. Approve mengirim hasil LKH ke sistem inti (lewat job di server lama).
 - User Access Manager tidak pernah mengambil kolom password user lama.
 - Salin user web aplikasi lama ke login Mizuho: `npm --prefix apps/api run db:import-legacy-users` (uji coba, hanya
   menghitung), lalu tambahkan `-- --apply` untuk menulis. Password lama langsung di-hash bcrypt dan tidak pernah

@@ -1,14 +1,15 @@
-import { Controller, ForbiddenException, Get, Param, Query } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { canView, CASHIER_KEYS, DASHBOARD_KEYS, REPORT_KEYS, SUPERVISOR_KEYS } from '@mizuho/shared';
 import { CurrentUser, Menu } from '../../common/decorators.js';
+import { legacyWriteEnabled } from '../../legacy/legacy-db.service.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { PositionQueryDto, SupervisorQueryDto } from './supervisor.dto.js';
 import { SupervisorService } from './supervisor.service.js';
 
 /**
  * Modul Supervisor (baca saja) dari database aplikasi lama. Tiap endpoint memakai key menu halamannya.
- * Belum ada endpoint approve/validasi: itu masih dikerjakan di aplikasi lama.
+ * Tulis: hanya approve LKH, dan hanya bila LEGACY_WRITE_ENABLED=true; validasi lain masih di aplikasi lama.
  */
 @ApiTags('supervisor')
 @ApiBearerAuth()
@@ -23,6 +24,21 @@ export class SupervisorController {
       throw new ForbiddenException('Role Anda tidak memiliki akses ke menu yang memakai data aplikasi lama.');
     }
     return this.service.options();
+  }
+
+  /** Apakah tombol yang menulis ke aplikasi lama (approve, dst.) sudah diaktifkan di server. */
+  @Get('write-status')
+  @Menu('approve-lkh')
+  writeStatus() {
+    return { enabled: legacyWriteEnabled() };
+  }
+
+  /** Approve satu LKH (perlu hak ubah menu Approve LKH). Ditolak selama LEGACY_WRITE_ENABLED belum `true`. */
+  @Post('lkh/:lkhNo/approve')
+  @HttpCode(200)
+  @Menu('approve-lkh')
+  approveLkh(@Param('lkhNo') lkhNo: string, @CurrentUser() user: AuthUser) {
+    return this.service.approveLkh(lkhNo, user.username);
   }
 
   @Get('monitoring')

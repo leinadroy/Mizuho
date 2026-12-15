@@ -7,13 +7,14 @@ import { sortable } from "@/components/data-table/column-header";
 import { DataTable } from "@/components/data-table/data-table";
 import { RecordCard } from "@/components/data-table/record-card";
 import { fmtDate, fmtLocal } from "@/lib/format";
-import { ApproveLkhButton } from "./approve-button";
+import { useMemo } from "react";
+import { ApproveLkhButton, type ApproveMode } from "./approve-button";
 import { dataStatusLabel, LkhStatusBadge } from "./lkh-status";
 
 const sort = sortable<LkhRow>;
 const href = (r: LkhRow) => `/supervisor/approve-lkh/${encodeURIComponent(r.lkhNo)}`;
 
-const columns: ColumnDef<LkhRow, unknown>[] = [
+const columnsFor = (mode: ApproveMode): ColumnDef<LkhRow, unknown>[] => [
   { accessorKey: "lkhNo", ...sort("No. LKH"), cell: ({ row }) => <Link href={href(row.original)} className="font-medium text-primary hover:underline">{row.original.lkhNo}</Link> },
   { accessorKey: "lkhDate", ...sort("Tgl LKH"), cell: ({ row }) => <span className="whitespace-nowrap">{fmtDate(row.original.lkhDate)}</span> },
   { accessorKey: "branchName", ...sort("Cabang") },
@@ -32,11 +33,12 @@ const columns: ColumnDef<LkhRow, unknown>[] = [
   { accessorKey: "dataStatus", header: "Kirim ke Inti", enableSorting: false, cell: ({ row }) => dataStatusLabel(row.original.dataStatus) },
   {
     id: "action", header: "", enableSorting: false,
-    cell: ({ row }) => (row.original.status === "NEED_APPROVAL" ? <ApproveLkhButton lkhNo={row.original.lkhNo} size="sm" /> : null),
+    cell: ({ row }) => (row.original.status === "NEED_APPROVAL" ? <ApproveLkhButton lkhNo={row.original.lkhNo} mode={mode} size="sm" /> : null),
   },
 ];
 
-export function LkhTable(props: { data: LkhRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode }) {
+export function LkhTable({ mode, ...props }: { mode: ApproveMode; data: LkhRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode }) {
+  const columns = useMemo(() => columnsFor(mode), [mode]);
   return (
     <DataTable
       columns={columns}
