@@ -54,8 +54,13 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
 - Legacy writes are limited to the features below. All legacy writes go through `LegacyDbService.update(feature, …)` (UPDATE/INSERT only, never DELETE, one transaction). It refuses unless the feature
   is listed in `LEGACY_WRITE_ENABLED` in `apps/api/.env` (comma list: `arh`, `mobile-setup`, `users`, `cancel-receipt`,
   `reconcile`, `approve-cc`, `approve-skt`, `approve-lkh`; `true` = all, `false` = none). Local value: `arh,mobile-setup,users`
-  (user, 2026-12-15). Approve LKH/CC/SKT, cancel-receipt and reconcile stay off (their rules were inferred from data, not
-  confirmed by the legacy vendor): never turn them on or test a real write without the user saying so.
+  (user, 2026-12-15). cancel-receipt and reconcile stay off (their rules were inferred from data, not confirmed by the
+  legacy vendor): never turn them on or test a real write without the user saying so.
+  Approve LKH/CC/SKT are NOT in `.env`: their switch is the Mizuho table `AppWriteSwitch` (Prisma `WriteSwitch`, no row =
+  locked), toggled with Buka/Kunci at Security → Saklar Approve (`/security/write-switches`, menu key `write-switches`,
+  API `GET/PUT /write-switches/:feature`, `legacy/write-switch.service.ts`; who/when is stored and logged). The cache is
+  re-read from the DB right before every write. Default locked; never open one (or test a real approve) unless the user
+  says so.
   Web: `lib/write-mode.ts` (`writeMode(statusPath, canEdit)` → off / no-access / on) + `components/legacy-write-dialog.tsx`.
   - Approve CC / SKT: `POST /supervisor/cc/approve` {ccId, contractNo} and `POST /supervisor/skt/approve`
     {sktNo, collateralNo} set Val_Status='VAL', Data_Status='HOLD' (+lastupdate_by/timestamp) on
@@ -81,9 +86,8 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
     `POST …/reset-failed` sets failed_attempt = 0. Email "-" is accepted (96 legacy users use it).
   - Approve LKH: `POST /supervisor/lkh/:lkhNo/approve` (edit right on `approve-lkh`) sets App_Status='APP',
     Data_Status='HOLD', lastupdate_by = Mizuho username (20 chars), lastupdate_timestamp, only for close_batch='Y' and
-    not yet APP; a legacy job then sends it to core IFIN. The user chose to keep `approve-lkh` off (2026-12-15): never
-    turn it on or test a real approve without the user saying so. Web: `GET /supervisor/write-status` picks the button
-    mode (off / no-access / on).
+    not yet APP; a legacy job then sends it to core IFIN. Locked by default (Saklar Approve); never open it or test a
+    real approve without the user saying so. Web: `GET /supervisor/write-status` picks the button mode (off / no-access / on).
   - Edit Collectors ARH: `GET /administrator/arh/:nik/collectors` lists only the CRCs now under that ARH;
     `PUT /administrator/arh/:nik/collectors` (edit right on `arh`) takes the NIKs that stay. Removed ones get
     spv_nik/spv_name blanked plus lastupdate_by/timestamp. Remove only (user, 2026-12-15): a NIK not already under the

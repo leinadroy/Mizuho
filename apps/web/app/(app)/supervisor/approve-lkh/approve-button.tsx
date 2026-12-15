@@ -13,7 +13,7 @@ import { approveLkh } from "./actions";
 
 /**
  * Cara kerja tombol Approve:
- * - `off`: saklar LEGACY_WRITE_ENABLED di server belum `true` → hanya penjelasan, tidak ada request.
+ * - `off`: saklar Approve LKH terkunci (Security → Saklar Approve) → hanya penjelasan, tidak ada request.
  * - `no-access`: role tidak punya hak ubah menu Approve LKH → hanya penjelasan.
  * - `on`: konfirmasi, lalu approve (App_Status APP, Data_Status HOLD; kemudian dikirim ke sistem inti).
  */
@@ -24,9 +24,9 @@ export function ApproveLkhButton({ lkhNo, mode, size = "default" }: { lkhNo: str
   const [pending, start] = useTransition();
   const router = useRouter();
   const info = mode !== "on";
-  const title = mode === "off" ? "Approve LKH belum diaktifkan" : mode === "no-access" ? "Tidak punya hak approve" : `Approve LKH ${lkhNo}?`;
+  const title = mode === "off" ? "Approve LKH masih terkunci" : mode === "no-access" ? "Tidak punya hak approve" : `Approve LKH ${lkhNo}?`;
   const text = mode === "off"
-    ? `LKH ${lkhNo} tidak diubah. Untuk sementara, approve dilakukan di aplikasi lama; datanya akan muncul di sini sebagai Approved.`
+    ? `LKH ${lkhNo} tidak diubah. Saklarnya dibuka di Security → Saklar Approve. Untuk sementara, approve dilakukan di aplikasi lama; datanya akan muncul di sini sebagai Approved.`
     : mode === "no-access"
       ? "Role Anda hanya boleh melihat menu Approve LKH. Minta admin memberi hak ubah di Security → Hak Akses Role."
       : "Hasil kunjungan dan pembayaran LKH ini akan dikirim ke sistem inti. Approve tidak bisa dibatalkan dari aplikasi ini.";

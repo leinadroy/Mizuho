@@ -14,10 +14,11 @@ import { RolesModule } from './modules/roles/roles.module.js';
 import { SupervisorModule } from './modules/supervisor/supervisor.module.js';
 import { TestItemsModule } from './modules/test-items/test-items.module.js';
 import { UsersModule } from './modules/users/users.module.js';
+import { WriteSwitchesModule } from './modules/write-switches/write-switches.module.js';
 
 @Module({
   // Module fitur ditambahkan di sini: src/modules/<fitur>/<fitur>.module.ts
-  imports: [PrismaModule, LegacyDbModule, AuthModule, UsersModule, RolesModule, TestItemsModule, DashboardModule, SupervisorModule, CashierModule, ReportsModule, AdministratorModule, MobileSetupModule],
+  imports: [PrismaModule, LegacyDbModule, AuthModule, UsersModule, RolesModule, TestItemsModule, DashboardModule, SupervisorModule, CashierModule, ReportsModule, AdministratorModule, MobileSetupModule, WriteSwitchesModule],
   controllers: [AppController],
   providers: [{ provide: APP_INTERCEPTOR, useClass: SerializeInterceptor }],
 })

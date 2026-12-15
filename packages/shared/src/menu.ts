@@ -85,6 +85,7 @@ export const MENU: MenuEntry[] = [
       { key: 'users', label: 'Users', href: '/security/users' },
       { key: 'roles', label: 'Role', href: '/security/roles' },
       { key: 'role-access', label: 'Hak Akses Role', href: '/security/role-access' },
+      { key: 'write-switches', label: 'Saklar Approve', href: '/security/write-switches' },
     ],
   },
   {

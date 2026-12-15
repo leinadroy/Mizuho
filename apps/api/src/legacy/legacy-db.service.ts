@@ -1,4 +1,5 @@
 import { Injectable, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
+import { WRITE_SWITCH_FEATURES, type WriteSwitchFeature } from '@mizuho/shared';
 import { PrismaMssql } from '@prisma/adapter-mssql';
 import { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import type { ListQueryDto } from '../common/list-query.dto.js';
@@ -60,12 +61,31 @@ export function nextDay(iso: string): string {
  */
 /**
  * Fitur yang boleh menulis ke database lama. Saklar `LEGACY_WRITE_ENABLED` di apps/api/.env berisi daftar fitur
- * yang aktif, dipisah koma (mis. `arh` atau `arh,approve-lkh`); `true` = semua, kosong/`false` = tidak ada.
+ * yang aktif, dipisah koma (mis. `arh,users`); `true` = semua, kosong/`false` = tidak ada.
+ * Pengecualian: approve-lkh / approve-cc / approve-skt (WRITE_SWITCH_FEATURES) TIDAK dibaca dari .env, tetapi dari
+ * tabel AppWriteSwitch (tombol Buka/Kunci di Security → Saklar Approve; tanpa baris = terkunci). Statusnya disimpan di
+ * memori oleh WriteSwitchService dan dibaca ulang dari database sebelum setiap tulis.
  */
-export type LegacyWriteFeature =
-  | 'approve-lkh' | 'approve-cc' | 'approve-skt' | 'arh' | 'mobile-setup' | 'users' | 'cancel-receipt' | 'reconcile';
+export type LegacyWriteFeature = WriteSwitchFeature | 'arh' | 'mobile-setup' | 'users' | 'cancel-receipt' | 'reconcile';
+
+const openSwitches = new Set<string>();
+let switchLoader: (() => Promise<Set<string>>) | undefined;
+
+const isSwitchFeature = (f: string): f is WriteSwitchFeature => (WRITE_SWITCH_FEATURES as readonly string[]).includes(f);
+
+/** Dipanggil WriteSwitchService: cara membaca saklar dari database Mizuho. */
+export function registerSwitchLoader(loader: () => Promise<Set<string>>) {
+  switchLoader = loader;
+}
+
+/** Ganti isi cache saklar (setelah dibaca dari database). */
+export function setOpenSwitches(open: Iterable<string>) {
+  openSwitches.clear();
+  for (const f of open) openSwitches.add(f);
+}
 
 export function legacyWriteEnabled(feature: LegacyWriteFeature): boolean {
+  if (isSwitchFeature(feature)) return openSwitches.has(feature);
   const v = (process.env.LEGACY_WRITE_ENABLED ?? '').trim().toLowerCase();
   if (v === 'true') return true;
   return v.split(',').map((x) => x.trim()).includes(feature);
@@ -73,8 +93,19 @@ export function legacyWriteEnabled(feature: LegacyWriteFeature): boolean {
 
 export function assertLegacyWrite(feature: LegacyWriteFeature) {
   if (!legacyWriteEnabled(feature)) {
-    throw new ServiceUnavailableException(`Perubahan data ke aplikasi lama untuk fitur ini belum diaktifkan (LEGACY_WRITE_ENABLED di apps/api/.env, fitur "${feature}").`);
+    throw new ServiceUnavailableException(isSwitchFeature(feature)
+      ? `Fitur "${feature}" masih terkunci (Security → Saklar Approve).`
+      : `Perubahan data ke aplikasi lama untuk fitur ini belum diaktifkan (LEGACY_WRITE_ENABLED di apps/api/.env, fitur "${feature}").`);
   }
+}
+
+/** Seperti assertLegacyWrite, tetapi saklar approve dibaca ulang dari database dulu (dipakai tepat sebelum menulis). */
+export async function assertLegacyWriteFresh(feature: LegacyWriteFeature) {
+  if (isSwitchFeature(feature)) {
+    if (!switchLoader) throw new ServiceUnavailableException('Saklar approve belum siap.');
+    setOpenSwitches(await switchLoader());
+  }
+  assertLegacyWrite(feature);
 }
 
 @Injectable()
@@ -92,12 +123,12 @@ export class LegacyDbService implements OnModuleDestroy {
 
   /**
    * Satu-satunya jalur tulis ke database lama: hanya UPDATE/INSERT (tidak pernah DELETE), dan hanya bila fiturnya aktif
-   * di `LEGACY_WRITE_ENABLED`.
+   * (`LEGACY_WRITE_ENABLED`, atau tabel AppWriteSwitch untuk approve).
    * Saklar dicek sebelum koneksi dibuka. Beberapa UPDATE dijalankan dalam satu transaksi.
    * Mengembalikan jumlah baris yang berubah per UPDATE.
    */
   async update(feature: LegacyWriteFeature, ...qs: Sql[]): Promise<number[]> {
-    assertLegacyWrite(feature);
+    await assertLegacyWriteFresh(feature);
     for (const q of qs) {
       if (!/^\s*(UPDATE|INSERT)\b/i.test(q.strings[0] ?? '')) throw new Error('LegacyDbService.update hanya menjalankan UPDATE atau INSERT.');
     }

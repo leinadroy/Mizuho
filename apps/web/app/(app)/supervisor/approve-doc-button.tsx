@@ -23,9 +23,9 @@ export function ApproveDocButton({ kind, label, keys, mode }: {
   const [pending, start] = useTransition();
   const router = useRouter();
   const info = mode !== "on";
-  const title = mode === "off" ? `${NAME[kind]} belum diaktifkan` : mode === "no-access" ? "Tidak punya hak approve" : `Approve ${label}?`;
+  const title = mode === "off" ? `${NAME[kind]} masih terkunci` : mode === "no-access" ? "Tidak punya hak approve" : `Approve ${label}?`;
   const text = mode === "off"
-    ? `${label} tidak diubah. Untuk sementara, approve dilakukan di aplikasi lama; datanya akan muncul di sini sebagai Approved.`
+    ? `${label} tidak diubah. Saklarnya dibuka di Security → Saklar Approve. Untuk sementara, approve dilakukan di aplikasi lama; datanya akan muncul di sini sebagai Approved.`
     : mode === "no-access"
       ? `Role Anda hanya boleh melihat menu ${NAME[kind]}. Minta admin memberi hak ubah di Security → Hak Akses Role.`
       : "Data ini akan dikirim ke sistem inti. Approve tidak bisa dibatalkan dari aplikasi ini.";

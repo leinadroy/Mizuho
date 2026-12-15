@@ -34,7 +34,7 @@ export class SupervisorController {
     return { enabled: legacyWriteEnabled('approve-lkh') };
   }
 
-  /** Approve satu LKH (perlu hak ubah menu Approve LKH). Ditolak selama LEGACY_WRITE_ENABLED belum `true`. */
+  /** Approve satu LKH (perlu hak ubah menu Approve LKH). Ditolak selama saklar Approve LKH terkunci (Security → Saklar Approve). */
   @Post('lkh/:lkhNo/approve')
   @HttpCode(200)
   @Menu('approve-lkh')

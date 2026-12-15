@@ -58,6 +58,17 @@ model User {
   @@map("AppUser")
 }
 
+/// Saklar buka/kunci fitur approve yang menulis ke database lama (approve-lkh, approve-cc, approve-skt).
+/// Tidak ada baris = terkunci. Diubah dari halaman Security → Saklar Approve.
+model WriteSwitch {
+  feature   String    @id(map: "AppWriteSwitch_pkey") @map("Feature") @db.NVarChar(30)
+  isOpen    Boolean   @default(false) @map("IsOpen")
+  updatedBy String?   @map("UpdatedBy") @db.NVarChar(50)
+  updatedAt DateTime? @map("UpdatedAt") @db.DateTime2
+
+  @@map("AppWriteSwitch")
+}
+
 // ───────────────────────── Uji ─────────────────────────
 
 /// Tabel uji koneksi (halaman /test di web). Boleh dihapus setelah fitur pertama dibuat.

@@ -1,0 +1,25 @@
+BEGIN TRY
+
+BEGIN TRAN;
+
+-- CreateTable
+CREATE TABLE [dbo].[AppWriteSwitch] (
+    [Feature] NVARCHAR(30) NOT NULL,
+    [IsOpen] BIT NOT NULL CONSTRAINT [AppWriteSwitch_IsOpen_df] DEFAULT 0,
+    [UpdatedBy] NVARCHAR(50),
+    [UpdatedAt] DATETIME2,
+    CONSTRAINT [AppWriteSwitch_pkey] PRIMARY KEY CLUSTERED ([Feature])
+);
+
+COMMIT TRAN;
+
+END TRY
+BEGIN CATCH
+
+IF @@TRANCOUNT > 0
+BEGIN
+    ROLLBACK TRAN;
+END;
+THROW
+
+END CATCH
