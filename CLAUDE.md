@@ -72,7 +72,9 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
 - Mobile Setup: key/value table `dbo.mc_mst_mobile_setup`; labels and groups in `packages/shared/src/mobile-setup.ts`.
   Values of keys matching `SECRET_KEY_PATTERN` (PASSWORD, TOKEN, …) are never selected, only flagged `masked`.
 - Logo: `apps/web/public/mizuho-logo.png` (from the legacy login page, background made transparent), via `components/logo.tsx`;
-  `proxy.ts` lets `*.png` through without login.
+  `proxy.ts` lets `*.png`/`*.jpg` through without login. The login page copies the legacy login: background
+  `public/login-bg.jpg` (legacy `LoginImage.jpg`), Poppins via `next/font/google`, white 400px panel with cyan border/glow,
+  underlined inputs, small cyan Login button. No captcha or "Lupa Password?" link (Mizuho has no such feature yet).
 - SQL Server 2016: no `STRING_AGG`, `CONCAT_WS`, `TRIM`; `mc_trn_coll_pos` (1.7M rows) is indexed by `coll_code` only.
 
 ## Not decided yet
