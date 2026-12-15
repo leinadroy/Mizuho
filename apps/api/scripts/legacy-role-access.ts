@@ -4,8 +4,8 @@
 //   npm run db:legacy-role-access -- --apply -> tulis (menimpa akses role-role ini saja)
 //
 // Aplikasi lama tidak menyimpan hak akses menu di database (tertanam di program GeneXus), jadi pemetaan ini disusun
-// dari tugas tiap tipe user dan disetujui user 2026-12-15. Semua hanya LIHAT, kecuali hak UBAH di EDIT (Edit
-// Collectors ARH untuk SPU/ADM/ADMHO, disetujui user 2026-12-15); hak ubah lain dinyalakan saat tombolnya dibuat. Security (Users/Role/Hak Akses) tetap hanya Admin. Setelah ini, ubah lewat
+// dari tugas tiap tipe user dan disetujui user 2026-12-15. Semua hanya LIHAT, kecuali hak UBAH di EDIT (ARH, Mobile
+// Setup dan User Access Manager untuk SPU/ADM/ADMHO, disetujui user 2026-12-15); hak ubah lain dinyalakan saat tombolnya dibuat. Security (Users/Role/Hak Akses) tetap hanya Admin. Setelah ini, ubah lewat
 // Security -> Hak Akses Role; menjalankan ulang script dengan --apply akan mengembalikan ke pemetaan di bawah.
 import 'dotenv/config';
 import { MATRIX_ITEMS } from '@mizuho/shared';
@@ -34,9 +34,9 @@ const ACCESS: Record<string, string[]> = {
 
 /** Menu yang juga boleh DIUBAH per role (harus ada juga di ACCESS role itu). */
 const EDIT: Record<string, string[]> = {
-  ADM: ['arh'],
-  ADMHO: ['arh'],
-  SPU: ['arh'],
+  ADM: ['arh', 'mobile-setup', 'legacy-users'],
+  ADMHO: ['arh', 'mobile-setup', 'legacy-users'],
+  SPU: ['arh', 'mobile-setup', 'legacy-users'],
 };
 
 async function main() {

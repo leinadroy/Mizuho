@@ -1,4 +1,5 @@
-// Modul Mobile Setup: parameter aplikasi HP di dbo.mc_mst_mobile_setup (key/value), HANYA BACA.
+// Modul Mobile Setup: parameter aplikasi HP di dbo.mc_mst_mobile_setup (key/value). Bisa diubah (fitur tulis
+// `mobile-setup`), kecuali key rahasia.
 // Nilai key yang berisi PASSWORD/TOKEN/SECRET tidak pernah diambil dari database (lihat SECRET_KEY_PATTERN).
 
 export const MOBILE_SETUP_KEY = 'mobile-setup';
@@ -136,3 +137,21 @@ export interface MobileSetting {
   updatedAt: string | null;
   effectiveAt: string | null;
 }
+
+export interface MobileSettingInput {
+  value1: string;
+  value2: string;
+  value3: string;
+}
+
+/** Cek nilai baru sesuai jenis parameter; mengembalikan pesan error atau null. Dipakai API dan form web. */
+export function checkSettingValue(kind: SettingKind, value1: string): string | null {
+  const v = value1.trim();
+  if ((kind === 'flag' || kind === 'disabled') && v !== '0' && v !== '1') return 'Nilai harus 0 atau 1.';
+  if (kind === 'number' && v !== '' && !/^-?\d+(\.\d+)?$/.test(v)) return 'Nilai harus angka.';
+  if (kind === 'time' && v !== '' && !/^([01]\d|2[0-3])[0-5]\d$/.test(v)) return 'Format jam HHMM, mis. 0730.';
+  return null;
+}
+
+/** Key rahasia (nilai tidak pernah dibaca, jadi juga tidak bisa diubah lewat Mizuho). */
+export const isSecretSettingKey = (key: string) => SECRET_KEY_PATTERN.some((w) => key.toUpperCase().includes(w));

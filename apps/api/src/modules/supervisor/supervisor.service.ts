@@ -165,6 +165,48 @@ export class SupervisorService {
     return { lkhNo, status: 'APPROVED' as const };
   }
 
+  /**
+   * Approve CC (sama seperti aplikasi lama): baris inoutbnd.vmf_in_cc_detail yang sudah dikirim HP dan belum VAL diberi
+   * Val_Status='VAL', Data_Status='HOLD'; job VMF_INBOUND_CC lalu mengirimnya ke sistem inti dan menandai POST.
+   */
+  async approveCc(ccId: string, contractNo: string, username: string) {
+    assertLegacyWrite('approve-cc');
+    const [r] = await this.db.query<{ val: string | null }>(sql`
+      SELECT TOP 1 Val_Status AS val FROM inoutbnd.vmf_in_cc_detail WHERE cc_no = ${ccId} AND contract_no = ${contractNo}`);
+    if (!r) throw new NotFoundException(`CC ${ccId} / ${contractNo} belum dikirim dari HP kolektor.`);
+    if (r.val === 'VAL') throw new ConflictException(`CC ${ccId} / ${contractNo} sudah di-approve.`);
+    const [n] = await this.db.update('approve-cc', sql`
+      UPDATE inoutbnd.vmf_in_cc_detail
+      SET Val_Status = 'VAL', Data_Status = 'HOLD', lastupdate_by = ${username.slice(0, 20)}, lastupdate_timestamp = GETDATE()
+      WHERE cc_no = ${ccId} AND contract_no = ${contractNo} AND ISNULL(Val_Status, '') <> 'VAL'`);
+    if (!n) throw new ConflictException(`CC ${ccId} / ${contractNo} tidak bisa di-approve (statusnya baru saja berubah).`);
+    this.logger.log(`CC ${ccId} / ${contractNo} di-approve oleh ${username}`);
+    return { ccId, contractNo, status: 'APPROVED' as const };
+  }
+
+  /**
+   * Approve SKT per jaminan (status NEED APPROVAL di skt_list_v: Val_Status kosong dan repo_status Success%/Failed/
+   * Payment Negotiation Settlement): Val_Status='VAL', Data_Status='HOLD'; job VMF_INBOUND_COLLATERAL lalu mengirimnya.
+   */
+  async approveSkt(sktNo: string, collateralNo: string, username: string) {
+    assertLegacyWrite('approve-skt');
+    const ready = sql`Val_Status IS NULL AND (UPPER(repo_status) LIKE 'SUCCESS%' OR UPPER(repo_status) = 'FAILED'
+      OR UPPER(repo_status) = 'PAYMENT NEGOTIATION SETTLEMENT')`;
+    const [r] = await this.db.query<{ val: string | null; ready: number }>(sql`
+      SELECT TOP 1 Val_Status AS val, CASE WHEN ${ready} THEN 1 ELSE 0 END AS ready
+      FROM inoutbnd.vmf_in_skt_collateral WHERE skt_no = ${sktNo} AND collateral_no = ${collateralNo}`);
+    if (!r) throw new NotFoundException(`SKT ${sktNo} / ${collateralNo} belum ada hasil dari eksekutor.`);
+    if (r.val === 'VAL') throw new ConflictException(`SKT ${sktNo} / ${collateralNo} sudah di-approve.`);
+    if (!r.ready) throw new ConflictException(`SKT ${sktNo} / ${collateralNo} belum berstatus Need Approval.`);
+    const [n] = await this.db.update('approve-skt', sql`
+      UPDATE inoutbnd.vmf_in_skt_collateral
+      SET Val_Status = 'VAL', Data_Status = 'HOLD', lastupdate_by = ${username.slice(0, 20)}, lastupdate_timestamp = GETDATE()
+      WHERE skt_no = ${sktNo} AND collateral_no = ${collateralNo} AND ${ready}`);
+    if (!n) throw new ConflictException(`SKT ${sktNo} / ${collateralNo} tidak bisa di-approve (statusnya baru saja berubah).`);
+    this.logger.log(`SKT ${sktNo} / ${collateralNo} di-approve oleh ${username}`);
+    return { sktNo, collateralNo, status: 'APPROVED' as const };
+  }
+
   async lkhDetail(lkhNo: string): Promise<LkhDetail> {
     const [header] = await this.db.query<LkhRow>(this.lkhInner([sql`o.lkh_no = ${lkhNo}`]));
     if (!header) throw new NotFoundException(`LKH ${lkhNo} tidak ditemukan.`);

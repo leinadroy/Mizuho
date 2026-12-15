@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
+import { Pencil } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { LegacyUserRow } from "@mizuho/shared";
 import { sortable } from "@/components/data-table/column-header";
 import { DataTable } from "@/components/data-table/data-table";
 import { RecordCard } from "@/components/data-table/record-card";
 import { StatusBadge } from "@/components/status-badge";
+import { buttonVariants } from "@/components/ui/button";
 import { fmtLocal } from "@/lib/format";
 
 const sort = sortable<LegacyUserRow>;
@@ -42,14 +45,23 @@ export function legacyUserCard(r: LegacyUserRow) {
   );
 }
 
-export function LegacyUsersTable(props: { data: LegacyUserRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode }) {
+const editHref = (r: LegacyUserRow) => `/administrator/users/${encodeURIComponent(r.userId)}`;
+const editColumns: ColumnDef<LegacyUserRow, unknown>[] = [
+  ...legacyUserColumns,
+  {
+    id: "actions", header: "Aksi", enableSorting: false,
+    cell: ({ row }) => <Link href={editHref(row.original)} className={buttonVariants({ variant: "outline", size: "sm" })}><Pencil /> Edit</Link>,
+  },
+];
+
+export function LegacyUsersTable({ canEdit = false, ...props }: { data: LegacyUserRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode; canEdit?: boolean }) {
   return (
     <DataTable
-      columns={legacyUserColumns}
+      columns={canEdit ? editColumns : legacyUserColumns}
       {...props}
       searchPlaceholder="Cari NIK / nama / email…"
       hiddenColumns={["userId", "failedAttempt", "lastChangePwd", "jabatan"]}
-      renderCard={legacyUserCard}
+      renderCard={canEdit ? (r) => <Link href={editHref(r)} className="block">{legacyUserCard(r)}</Link> : legacyUserCard}
     />
   );
 }

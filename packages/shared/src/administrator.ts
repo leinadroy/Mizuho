@@ -102,3 +102,49 @@ export interface CancelRequestRow {
   decidedAt: string | null;
   comments: string | null;
 }
+
+/** Data user aplikasi lama yang bisa diubah (User Access Manager → Edit). Tanpa kolom password. */
+export interface LegacyUserProfile {
+  userId: string;
+  nik: string;
+  name: string;
+  email: string;
+  branchId: string;
+  mobilePhone: string;
+  jabatan: string;
+  role: string;
+  spvNik: string;
+  /** Nama atasan (spv_name), hanya untuk tampilan. */
+  spvName: string | null;
+  active: boolean;
+  failedAttempt: number;
+}
+
+export type LegacyUserInput = Omit<LegacyUserProfile, 'userId' | 'nik' | 'failedAttempt' | 'spvName'>;
+
+/** Tambah user: karyawan dari master karyawan (NIK, nama, cabang diambil dari sana) + isian lainnya. */
+export interface LegacyUserCreate {
+  nik: string;
+  role: string;
+  email: string;
+  mobilePhone: string;
+  jabatan: string;
+  spvNik: string;
+}
+
+/** Karyawan di vmf_mst_employee yang belum punya user. */
+export interface EmployeeOption {
+  nik: string;
+  name: string | null;
+  branchId: string | null;
+  branchName: string | null;
+  job: string | null;
+}
+
+/** Calon atasan (SPV/ARH) untuk kolom Supervisor/ARH. */
+export interface SupervisorOption {
+  nik: string;
+  name: string | null;
+  role: string | null;
+  branchName: string | null;
+}

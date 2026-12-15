@@ -51,10 +51,24 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
 - Return dates as text with the `dt()`/`d()` helpers (they also blank GeneXus' empty date 1753-01-01; test with
   `hasDate()`), so they are not shifted by time zones; web formats them with `fmtLocal`/`fmtDate`. Columns without indexes (e.g. `ldv_no` in `mc_trn_photo`, `vmf_trn_rvcoll_comment`) are only
   queried for the rows of the current page.
-- Supervisor, Cashier and Administrator pages are read-only except the writes below; validate/reconcile/user-edit
-  buttons need the exact write rules confirmed first. All legacy writes go through `LegacyDbService.update(feature, …)`
-  (UPDATE only, one transaction). It refuses unless the feature is listed in `LEGACY_WRITE_ENABLED` in `apps/api/.env`
-  (comma list: `arh`, `approve-lkh`; `true` = all, `false` = none). The local value is `arh` (user, 2026-12-15).
+- Legacy writes are limited to the features below. Cancel Kwitansi / Cancel Approve and Cashier Reconcile are NOT built:
+  their write rules are unconfirmed (cancel 'requested' value never seen in data; reconcile inserts payments sent to core
+  by VMF_INBOUND_PAYMENT) — the user chose to wait for confirmation (2026-12-15). All legacy writes go through
+  `LegacyDbService.update(feature, …)` (UPDATE/INSERT only, never DELETE, one transaction). It refuses unless the feature
+  is listed in `LEGACY_WRITE_ENABLED` in `apps/api/.env` (comma list: `arh`, `mobile-setup`, `users`, `approve-cc`,
+  `approve-skt`, `approve-lkh`; `true` = all, `false` = none). Local value: `arh,mobile-setup,users` (user, 2026-12-15).
+  The approve features (LKH, CC, SKT) stay off: never turn them on or test a real approve without the user saying so.
+  - Approve CC / SKT: `POST /supervisor/cc/approve` {ccId, contractNo} and `POST /supervisor/skt/approve`
+    {sktNo, collateralNo} set Val_Status='VAL', Data_Status='HOLD' (+lastupdate_by/timestamp) on
+    `inoutbnd.vmf_in_cc_detail` / `vmf_in_skt_collateral`, like Approve LKH; VMF_INBOUND_CC / VMF_INBOUND_COLLATERAL then
+    send them to core. SKT only when NEED APPROVAL. Status via `GET /supervisor/{cc,skt}/write-status`.
+  - Mobile Setup: `PUT /mobile-setup/:key` {value1, value2, value3} (edit right on `mobile-setup`), checked per kind
+    (`checkSettingValue`), sets lastupdate_timestamp; secret keys can't be changed; no new keys.
+  - User Access Manager (`modules/administrator/legacy-users.service.ts`): `POST /administrator/users` adds a user for an
+    employee in `vmf_mst_employee` without one (user_id = coll_nik = NIK, name/branch from the master, password =
+    DEFAULT_PASSWORD copied inside the INSERT so Mizuho never reads it); `PUT /administrator/users/:userId` edits name,
+    email, branch, phone, jabatan, role, supervisor (SPV/ARH, or the one already on record), status;
+    `POST …/reset-failed` sets failed_attempt = 0. Email "-" is accepted (96 legacy users use it).
   - Approve LKH: `POST /supervisor/lkh/:lkhNo/approve` (edit right on `approve-lkh`) sets App_Status='APP',
     Data_Status='HOLD', lastupdate_by = Mizuho username (20 chars), lastupdate_timestamp, only for close_batch='Y' and
     not yet APP; a legacy job then sends it to core IFIN. The user chose to keep `approve-lkh` off (2026-12-15): never
@@ -73,7 +87,7 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
   web users (ADM, ADMHO, AMH, ARH, BRO, CSH, SPU, SPV) into AppUser, one role per legacy type (no menu access). `user_pwd`
   is plaintext and goes straight into bcrypt; users without it (MD5 only) or with status `N` are created inactive.
   Existing usernames are skipped. Never print password values.
-  Their starting menu access (view only, plus edit on `arh` for SPU/ADM/ADMHO; no Security) comes from `scripts/legacy-role-access.ts`
+  Their starting menu access (view only, plus edit on `arh`, `mobile-setup`, `legacy-users` for SPU/ADM/ADMHO; no Security) comes from `scripts/legacy-role-access.ts`
   (`db:legacy-role-access [-- --apply]`, overwrites only those 8 roles); legacy access is hard-coded in GeneXus, so the
   mapping was agreed with the user, not copied.
 - Web pages load filter options and the list together with `loadList`/`loadAdminList` from `lib/legacy-list.tsx`

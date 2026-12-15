@@ -1,11 +1,12 @@
-import { Body, Controller, ForbiddenException, Get, Param, Put, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ADMINISTRATOR_KEYS, canView } from '@mizuho/shared';
 import { CurrentUser, Menu } from '../../common/decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { SupervisorQueryDto } from '../supervisor/supervisor.dto.js';
 import { AdministratorService } from './administrator.service.js';
-import { ArhCollectorsDto, ArhProfileDto } from './administrator.dto.js';
+import { ArhCollectorsDto, ArhProfileDto, EmployeeSearchDto, LegacyUserCreateDto, LegacyUserUpdateDto } from './administrator.dto.js';
+import { LegacyUsersService } from './legacy-users.service.js';
 
 /**
  * Modul Administrator (baca saja) dari database aplikasi lama. Tiap endpoint memakai key menu halamannya.
@@ -14,7 +15,7 @@ import { ArhCollectorsDto, ArhProfileDto } from './administrator.dto.js';
 @ApiBearerAuth()
 @Controller('administrator')
 export class AdministratorController {
-  constructor(private readonly service: AdministratorService) {}
+  constructor(private readonly service: AdministratorService, private readonly users: LegacyUsersService) {}
 
   /** Pilihan filter role & cabang; untuk user yang boleh melihat minimal satu halaman Administrator. */
   @Get('options')
@@ -27,8 +28,55 @@ export class AdministratorController {
 
   @Get('users')
   @Menu('legacy-users')
-  users(@Query() q: SupervisorQueryDto) {
+  userList(@Query() q: SupervisorQueryDto) {
     return this.service.users(q);
+  }
+
+  /** Saklar tulis fitur `users` (LEGACY_WRITE_ENABLED). */
+  @Get('users-write-status')
+  @Menu('legacy-users')
+  usersWriteStatus() {
+    return this.users.writeStatus();
+  }
+
+  /** Karyawan (vmf_mst_employee) yang belum punya user, untuk Tambah User. */
+  @Get('employees')
+  @Menu('legacy-users')
+  employees(@Query() q: EmployeeSearchDto) {
+    return this.users.employees(q.search);
+  }
+
+  /** Calon atasan (SPV/ARH). */
+  @Get('supervisors')
+  @Menu('legacy-users')
+  supervisors() {
+    return this.users.supervisors();
+  }
+
+  @Get('users/:userId')
+  @Menu('legacy-users')
+  userProfile(@Param('userId') userId: string) {
+    return this.users.profile(userId);
+  }
+
+  /** Tambah user dari master karyawan; password awal = DEFAULT_PASSWORD (disalin di database). */
+  @Post('users')
+  @Menu('legacy-users')
+  createUser(@Body() body: LegacyUserCreateDto, @CurrentUser() user: AuthUser) {
+    return this.users.create(body, user.username);
+  }
+
+  @Put('users/:userId')
+  @Menu('legacy-users')
+  updateUser(@Param('userId') userId: string, @Body() body: LegacyUserUpdateDto, @CurrentUser() user: AuthUser) {
+    return this.users.update(userId, body, user.username);
+  }
+
+  /** Buka blokir salah login (failed_attempt = 0). */
+  @Post('users/:userId/reset-failed')
+  @Menu('legacy-users')
+  resetFailed(@Param('userId') userId: string, @CurrentUser() user: AuthUser) {
+    return this.users.resetFailed(userId, user.username);
   }
 
   @Get('arh')

@@ -6,6 +6,7 @@ import { apiFetch, runAction } from "@/lib/api";
 import { fmtDate, fmtMoney } from "@/lib/format";
 import { LoadError, ReadOnlyNote } from "@/lib/legacy-list";
 import { getAccess } from "@/lib/session";
+import { SettingEdit } from "./setting-edit";
 
 const TITLE = "Mobile Setup";
 export const metadata: Metadata = { title: TITLE };
@@ -29,11 +30,15 @@ function Value({ s, info }: { s: MobileSetting; info: SettingInfo }) {
   );
 }
 
-/** Parameter aplikasi HP (dbo.mc_mst_mobile_setup), dikelompokkan per topik. Baca saja. */
+/** Parameter aplikasi HP (dbo.mc_mst_mobile_setup), dikelompokkan per topik. Bisa diubah (kecuali nilai rahasia). */
 export default async function MobileSetupPage() {
-  const { view } = await getAccess("mobile-setup");
+  const { view, edit } = await getAccess("mobile-setup");
   if (!view) return <><PageHeader title={TITLE} /><Forbidden /></>;
-  const res = await runAction(() => apiFetch<MobileSetting[]>("/mobile-setup"));
+  const [res, write] = await Promise.all([
+    runAction(() => apiFetch<MobileSetting[]>("/mobile-setup")),
+    runAction(() => apiFetch<{ enabled: boolean }>("/mobile-setup/write-status")),
+  ]);
+  const canEdit = edit && write.ok && write.data!.enabled;
   const rows = res.ok ? res.data! : [];
   const groups = SETTING_GROUPS.map((g) => ({ g, items: rows.map((s) => ({ s, info: settingInfo(s.key) })).filter((x) => x.info.group === g) }))
     .filter((x) => x.items.length);
@@ -41,14 +46,19 @@ export default async function MobileSetupPage() {
   return (
     <div className="space-y-4">
       <PageHeader title={TITLE} description="Parameter yang dipakai aplikasi HP kolektor, supervisor, dan Matel: keamanan login, kwitansi, kunjungan, fitur, versi, dan tautan." />
-      <ReadOnlyNote>Perubahan parameter masih dilakukan di aplikasi lama. Nilai rahasia (password, token) tidak diambil dari database.</ReadOnlyNote>
+      {!canEdit && (
+        <ReadOnlyNote>
+          {edit ? "Ubah parameter belum diaktifkan di server (LEGACY_WRITE_ENABLED, fitur \"mobile-setup\")." : "Role Anda hanya boleh melihat."}{" "}
+          Nilai rahasia (password, token) tidak diambil dari database.
+        </ReadOnlyNote>
+      )}
       <LoadError message={res.ok ? undefined : res.error} />
       {groups.map(({ g, items }) => (
         <section key={g} className="rounded-lg border bg-card">
           <h2 className="border-b px-4 py-2.5 text-sm font-semibold">{g}</h2>
           <dl className="divide-y">
             {items.map(({ s, info }) => (
-              <div key={s.key} className="grid gap-1 px-4 py-2.5 text-sm sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-4">
+              <div key={s.key} className={`grid gap-1 px-4 py-2.5 text-sm sm:gap-4 ${canEdit ? "sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto]" : "sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"}`}>
                 <dt>
                   <div>{info.label}</div>
                   <div className="font-mono text-[11px] text-muted-foreground">{s.key}</div>
@@ -64,6 +74,7 @@ export default async function MobileSetupPage() {
                     </div>
                   )}
                 </dd>
+                {canEdit && <div className="sm:text-right">{s.masked ? <span className="text-xs text-muted-foreground">Tidak bisa diubah</span> : <SettingEdit s={s} info={info} />}</div>}
               </div>
             ))}
           </dl>

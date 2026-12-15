@@ -62,7 +62,7 @@ export function nextDay(iso: string): string {
  * Fitur yang boleh menulis ke database lama. Saklar `LEGACY_WRITE_ENABLED` di apps/api/.env berisi daftar fitur
  * yang aktif, dipisah koma (mis. `arh` atau `arh,approve-lkh`); `true` = semua, kosong/`false` = tidak ada.
  */
-export type LegacyWriteFeature = 'approve-lkh' | 'arh';
+export type LegacyWriteFeature = 'approve-lkh' | 'approve-cc' | 'approve-skt' | 'arh' | 'mobile-setup' | 'users';
 
 export function legacyWriteEnabled(feature: LegacyWriteFeature): boolean {
   const v = (process.env.LEGACY_WRITE_ENABLED ?? '').trim().toLowerCase();
@@ -90,14 +90,15 @@ export class LegacyDbService implements OnModuleDestroy {
   }
 
   /**
-   * Satu-satunya jalur tulis ke database lama: hanya UPDATE, dan hanya bila fiturnya aktif di `LEGACY_WRITE_ENABLED`.
+   * Satu-satunya jalur tulis ke database lama: hanya UPDATE/INSERT (tidak pernah DELETE), dan hanya bila fiturnya aktif
+   * di `LEGACY_WRITE_ENABLED`.
    * Saklar dicek sebelum koneksi dibuka. Beberapa UPDATE dijalankan dalam satu transaksi.
    * Mengembalikan jumlah baris yang berubah per UPDATE.
    */
   async update(feature: LegacyWriteFeature, ...qs: Sql[]): Promise<number[]> {
     assertLegacyWrite(feature);
     for (const q of qs) {
-      if (!/^\s*UPDATE\b/i.test(q.strings[0] ?? '')) throw new Error('LegacyDbService.update hanya menjalankan UPDATE.');
+      if (!/^\s*(UPDATE|INSERT)\b/i.test(q.strings[0] ?? '')) throw new Error('LegacyDbService.update hanya menjalankan UPDATE atau INSERT.');
     }
     return this.db.$transaction(qs.map((q) => this.db.$executeRaw(q)));
   }

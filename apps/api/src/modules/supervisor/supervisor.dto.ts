@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { ListQueryDto } from '../../common/list-query.dto.js';
@@ -61,4 +61,20 @@ export class PositionQueryDto extends SupervisorQueryDto {
   @ApiPropertyOptional({ minimum: 1, maximum: 24, default: 24 })
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(24)
   hourTo: number = 24;
+}
+
+export class ApproveCcDto {
+  @ApiProperty({ description: 'No CC (cc_id / cc_no)' }) @IsString() @MaxLength(50)
+  ccId!: string;
+
+  @ApiProperty() @IsString() @MaxLength(50)
+  contractNo!: string;
+}
+
+export class ApproveSktDto {
+  @ApiProperty() @IsString() @MaxLength(50)
+  sktNo!: string;
+
+  @ApiProperty() @IsString() @MaxLength(50)
+  collateralNo!: string;
 }

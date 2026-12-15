@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { SktRow, SktStatus } from "@mizuho/shared";
 import { sortable } from "@/components/data-table/column-header";
@@ -7,6 +8,8 @@ import { DataTable } from "@/components/data-table/data-table";
 import { RecordCard } from "@/components/data-table/record-card";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { fmtDate } from "@/lib/format";
+import { ApproveDocButton } from "../approve-doc-button";
+import type { ApproveMode } from "../approve-lkh/approve-button";
 
 const sort = sortable<SktRow>;
 const TONE: Record<SktStatus, Tone> = {
@@ -14,7 +17,7 @@ const TONE: Record<SktStatus, Tone> = {
 };
 const Status = ({ s }: { s: SktStatus }) => <StatusBadge tone={TONE[s] ?? "gray"}>{s}</StatusBadge>;
 
-const columns: ColumnDef<SktRow, unknown>[] = [
+const baseColumns: ColumnDef<SktRow, unknown>[] = [
   { accessorKey: "status", ...sort("SKT Status"), cell: ({ row }) => <Status s={row.original.status} /> },
   { accessorKey: "branchName", ...sort("Cabang") },
   { accessorKey: "sktNo", ...sort("No SKT") },
@@ -30,7 +33,17 @@ const columns: ColumnDef<SktRow, unknown>[] = [
   { accessorKey: "repoStatus", header: "Hasil Eksekusi", enableSorting: false },
 ];
 
-export function SktTable(props: { data: SktRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode }) {
+const approve = (r: SktRow, mode: ApproveMode) => r.status === "NEED APPROVAL" && r.collateralNo
+  ? <ApproveDocButton kind="skt" label={`SKT ${r.sktNo} / ${r.collateralNo}`} keys={{ sktNo: r.sktNo, collateralNo: r.collateralNo }} mode={mode} />
+  : null;
+
+const columnsFor = (mode: ApproveMode): ColumnDef<SktRow, unknown>[] => [
+  { id: "approve", header: "Approval", enableSorting: false, cell: ({ row }) => approve(row.original, mode) },
+  ...baseColumns,
+];
+
+export function SktTable({ mode, ...props }: { data: SktRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode; mode: ApproveMode }) {
+  const columns = useMemo(() => columnsFor(mode), [mode]);
   return (
     <DataTable
       columns={columns}
@@ -42,6 +55,7 @@ export function SktTable(props: { data: SktRow[]; total: number; page: number; p
           title={r.custName ?? r.contractNo}
           subtitle={`SKT ${r.sktNo} · ${r.contractNo ?? ""}`}
           badge={<Status s={r.status} />}
+          actions={approve(r, mode)}
           fields={[
             ["Cabang", r.branchName],
             ["Effective", fmtDate(r.effectiveDate)],

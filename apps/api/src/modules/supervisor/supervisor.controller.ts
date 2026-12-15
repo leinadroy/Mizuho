@@ -1,15 +1,15 @@
-import { Controller, ForbiddenException, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { canView, CASHIER_KEYS, DASHBOARD_KEYS, REPORT_KEYS, SUPERVISOR_KEYS } from '@mizuho/shared';
 import { CurrentUser, Menu } from '../../common/decorators.js';
 import { legacyWriteEnabled } from '../../legacy/legacy-db.service.js';
 import type { AuthUser } from '../auth/auth.types.js';
-import { PositionQueryDto, SupervisorQueryDto } from './supervisor.dto.js';
+import { ApproveCcDto, ApproveSktDto, PositionQueryDto, SupervisorQueryDto } from './supervisor.dto.js';
 import { SupervisorService } from './supervisor.service.js';
 
 /**
  * Modul Supervisor (baca saja) dari database aplikasi lama. Tiap endpoint memakai key menu halamannya.
- * Tulis: hanya approve LKH, dan hanya bila LEGACY_WRITE_ENABLED=true; validasi lain masih di aplikasi lama.
+ * Tulis: approve LKH / CC / SKT, masing-masing hanya bila fiturnya ada di LEGACY_WRITE_ENABLED.
  */
 @ApiTags('supervisor')
 @ApiBearerAuth()
@@ -39,6 +39,34 @@ export class SupervisorController {
   @Menu('approve-lkh')
   approveLkh(@Param('lkhNo') lkhNo: string, @CurrentUser() user: AuthUser) {
     return this.service.approveLkh(lkhNo, user.username);
+  }
+
+  @Get('cc/write-status')
+  @Menu('approve-cc')
+  ccWriteStatus() {
+    return { enabled: legacyWriteEnabled('approve-cc') };
+  }
+
+  /** Approve satu CC (cc_no + contract_no); perlu hak ubah menu Approve CC dan fitur `approve-cc`. */
+  @Post('cc/approve')
+  @HttpCode(200)
+  @Menu('approve-cc')
+  approveCc(@Body() body: ApproveCcDto, @CurrentUser() user: AuthUser) {
+    return this.service.approveCc(body.ccId, body.contractNo, user.username);
+  }
+
+  @Get('skt/write-status')
+  @Menu('approve-skt')
+  sktWriteStatus() {
+    return { enabled: legacyWriteEnabled('approve-skt') };
+  }
+
+  /** Approve satu jaminan SKT (skt_no + collateral_no); perlu hak ubah menu Approve SKT dan fitur `approve-skt`. */
+  @Post('skt/approve')
+  @HttpCode(200)
+  @Menu('approve-skt')
+  approveSkt(@Body() body: ApproveSktDto, @CurrentUser() user: AuthUser) {
+    return this.service.approveSkt(body.sktNo, body.collateralNo, user.username);
   }
 
   @Get('monitoring')
