@@ -1,11 +1,12 @@
-import { Body, Controller, ForbiddenException, Get, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ADMINISTRATOR_KEYS, canView } from '@mizuho/shared';
 import { CurrentUser, Menu } from '../../common/decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { SupervisorQueryDto } from '../supervisor/supervisor.dto.js';
 import { AdministratorService } from './administrator.service.js';
-import { ArhCollectorsDto, ArhProfileDto, EmployeeSearchDto, LegacyUserCreateDto, LegacyUserUpdateDto } from './administrator.dto.js';
+import { ArhCollectorsDto, ArhProfileDto, CancelDecisionDto, EmployeeSearchDto, LegacyUserCreateDto, LegacyUserUpdateDto } from './administrator.dto.js';
+import { ReceiptCancelService } from '../supervisor/receipt-cancel.service.js';
 import { LegacyUsersService } from './legacy-users.service.js';
 
 /**
@@ -15,7 +16,11 @@ import { LegacyUsersService } from './legacy-users.service.js';
 @ApiBearerAuth()
 @Controller('administrator')
 export class AdministratorController {
-  constructor(private readonly service: AdministratorService, private readonly users: LegacyUsersService) {}
+  constructor(
+    private readonly service: AdministratorService,
+    private readonly users: LegacyUsersService,
+    private readonly cancel: ReceiptCancelService,
+  ) {}
 
   /** Pilihan filter role & cabang; untuk user yang boleh melihat minimal satu halaman Administrator. */
   @Get('options')
@@ -122,5 +127,19 @@ export class AdministratorController {
   @Menu('cancel-approve')
   cancelRequests(@Query() q: SupervisorQueryDto) {
     return this.service.cancelRequests(q);
+  }
+
+  @Get('cancel-write-status')
+  @Menu('cancel-approve')
+  cancelWriteStatus() {
+    return this.cancel.writeStatus();
+  }
+
+  /** Setujui / tolak pengajuan batal kwitansi (hak ubah menu Cancel Approve, fitur `cancel-receipt`). */
+  @Post('cancel-requests/decide')
+  @HttpCode(200)
+  @Menu('cancel-approve')
+  decideCancel(@Body() body: CancelDecisionDto, @CurrentUser() user: AuthUser) {
+    return this.cancel.decide(body.lkhNo, body.contractNo, body.approve, body.comment, user.username);
   }
 }

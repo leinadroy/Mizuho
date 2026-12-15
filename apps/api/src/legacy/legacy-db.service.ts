@@ -62,7 +62,8 @@ export function nextDay(iso: string): string {
  * Fitur yang boleh menulis ke database lama. Saklar `LEGACY_WRITE_ENABLED` di apps/api/.env berisi daftar fitur
  * yang aktif, dipisah koma (mis. `arh` atau `arh,approve-lkh`); `true` = semua, kosong/`false` = tidak ada.
  */
-export type LegacyWriteFeature = 'approve-lkh' | 'approve-cc' | 'approve-skt' | 'arh' | 'mobile-setup' | 'users';
+export type LegacyWriteFeature =
+  | 'approve-lkh' | 'approve-cc' | 'approve-skt' | 'arh' | 'mobile-setup' | 'users' | 'cancel-receipt' | 'reconcile';
 
 export function legacyWriteEnabled(feature: LegacyWriteFeature): boolean {
   const v = (process.env.LEGACY_WRITE_ENABLED ?? '').trim().toLowerCase();

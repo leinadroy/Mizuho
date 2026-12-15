@@ -51,17 +51,27 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
 - Return dates as text with the `dt()`/`d()` helpers (they also blank GeneXus' empty date 1753-01-01; test with
   `hasDate()`), so they are not shifted by time zones; web formats them with `fmtLocal`/`fmtDate`. Columns without indexes (e.g. `ldv_no` in `mc_trn_photo`, `vmf_trn_rvcoll_comment`) are only
   queried for the rows of the current page.
-- Legacy writes are limited to the features below. Cancel Kwitansi / Cancel Approve and Cashier Reconcile are NOT built:
-  their write rules are unconfirmed (cancel 'requested' value never seen in data; reconcile inserts payments sent to core
-  by VMF_INBOUND_PAYMENT) — the user chose to wait for confirmation (2026-12-15). All legacy writes go through
-  `LegacyDbService.update(feature, …)` (UPDATE/INSERT only, never DELETE, one transaction). It refuses unless the feature
-  is listed in `LEGACY_WRITE_ENABLED` in `apps/api/.env` (comma list: `arh`, `mobile-setup`, `users`, `approve-cc`,
-  `approve-skt`, `approve-lkh`; `true` = all, `false` = none). Local value: `arh,mobile-setup,users` (user, 2026-12-15).
-  The approve features (LKH, CC, SKT) stay off: never turn them on or test a real approve without the user saying so.
+- Legacy writes are limited to the features below. All legacy writes go through `LegacyDbService.update(feature, …)` (UPDATE/INSERT only, never DELETE, one transaction). It refuses unless the feature
+  is listed in `LEGACY_WRITE_ENABLED` in `apps/api/.env` (comma list: `arh`, `mobile-setup`, `users`, `cancel-receipt`,
+  `reconcile`, `approve-cc`, `approve-skt`, `approve-lkh`; `true` = all, `false` = none). Local value: `arh,mobile-setup,users`
+  (user, 2026-12-15). Approve LKH/CC/SKT, cancel-receipt and reconcile stay off (their rules were inferred from data, not
+  confirmed by the legacy vendor): never turn them on or test a real write without the user saying so.
+  Web: `lib/write-mode.ts` (`writeMode(statusPath, canEdit)` → off / no-access / on) + `components/legacy-write-dialog.tsx`.
   - Approve CC / SKT: `POST /supervisor/cc/approve` {ccId, contractNo} and `POST /supervisor/skt/approve`
     {sktNo, collateralNo} set Val_Status='VAL', Data_Status='HOLD' (+lastupdate_by/timestamp) on
     `inoutbnd.vmf_in_cc_detail` / `vmf_in_skt_collateral`, like Approve LKH; VMF_INBOUND_CC / VMF_INBOUND_COLLATERAL then
     send them to core. SKT only when NEED APPROVAL. Status via `GET /supervisor/{cc,skt}/write-status`.
+  - Cancel Kwitansi (`modules/supervisor/receipt-cancel.service.ts`), key = LKH + contract in `vmf_trn_rvcoll_comment`:
+    SPV `POST /supervisor/receipts/cancel` (active, not reconciled) → cancel_request='1', date_request, spv_nik,
+    SPV_comments, date_approve/date_reject cleared. Admin `POST /administrator/cancel-requests/decide`: approve →
+    cancel_request='2', date_approve, ADM_NIK (receipt no longer PAY in VMF_INBOUND_LKH); reject (comment required) →
+    cancel_request='', date_reject, ADM_NIK. Comments of the admin go to cancelled_comments.
+  - Reconcile (`POST /cashier/reconcile` {lkhNo, contractNo, amount, note}): INSERT `vmf_trn_reconcile` with Cashier_No =
+    the OPEN core cashier session (`vmf_out_cashier`, cashier_no starts with the LKH branch; the user's own first),
+    Value_Date/created_date now, col_nik = LKH collector, Cash_Amount = amount, diff_value = receipt amount (int),
+    Receipt_No, Remarks = note, Parameter='Reconcile', Data_Status='HOLD', created_by = username. Refused for cancelled /
+    cancel-requested / already reconciled receipts. VMF_INBOUND_PAYMENT sends it once the LKH is App_Status='APP' and
+    adds "selisih dan perlu reversal" when Cash_Amount <> diff_value.
   - Mobile Setup: `PUT /mobile-setup/:key` {value1, value2, value3} (edit right on `mobile-setup`), checked per kind
     (`checkSettingValue`), sets lastupdate_timestamp; secret keys can't be changed; no new keys.
   - User Access Manager (`modules/administrator/legacy-users.service.ts`): `POST /administrator/users` adds a user for an

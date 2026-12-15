@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { RECEIPT_STATUS_LABEL, type ReceiptRow, type ReceiptStatus } from "@mizuho/shared";
 import { sortable } from "@/components/data-table/column-header";
@@ -7,13 +8,15 @@ import { DataTable } from "@/components/data-table/data-table";
 import { RecordCard } from "@/components/data-table/record-card";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { fmtDate, fmtLocal, fmtMoney } from "@/lib/format";
+import type { WriteMode } from "@/lib/write-mode";
+import { CancelReceiptButton } from "./cancel-button";
 
 const sort = sortable<ReceiptRow>;
 const TONE: Record<ReceiptStatus, Tone> = { ACTIVE: "green", REQUESTED: "amber", CANCELLED: "red", REJECTED: "gray" };
 const Status = ({ s }: { s: ReceiptStatus }) => <StatusBadge tone={TONE[s]}>{RECEIPT_STATUS_LABEL[s]}</StatusBadge>;
 const cashBank = (c: string | null) => (c === "C" ? "Cash" : c === "B" ? "Bank" : c ?? "");
 
-const columns: ColumnDef<ReceiptRow, unknown>[] = [
+const baseColumns: ColumnDef<ReceiptRow, unknown>[] = [
   { accessorKey: "status", ...sort("Status"), cell: ({ row }) => <Status s={row.original.status} /> },
   { accessorKey: "lkhNo", ...sort("No. LKH") },
   { accessorKey: "lkhDate", ...sort("Tgl LKH"), cell: ({ row }) => <span className="whitespace-nowrap">{fmtDate(row.original.lkhDate)}</span> },
@@ -32,7 +35,15 @@ const columns: ColumnDef<ReceiptRow, unknown>[] = [
   { accessorKey: "comments", header: "Catatan", enableSorting: false },
 ];
 
-export function ReceiptTable(props: { data: ReceiptRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode }) {
+const action = (r: ReceiptRow, mode: WriteMode) => ((r.status === "ACTIVE" || r.status === "REJECTED") && r.receiptNo) ? <CancelReceiptButton r={r} mode={mode} /> : null;
+
+const columnsFor = (mode: WriteMode): ColumnDef<ReceiptRow, unknown>[] => [
+  { id: "action", header: "Aksi", enableSorting: false, cell: ({ row }) => action(row.original, mode) },
+  ...baseColumns,
+];
+
+export function ReceiptTable({ mode, ...props }: { data: ReceiptRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode; mode: WriteMode }) {
+  const columns = useMemo(() => columnsFor(mode), [mode]);
   return (
     <DataTable
       columns={columns}
@@ -41,6 +52,7 @@ export function ReceiptTable(props: { data: ReceiptRow[]; total: number; page: n
       hiddenColumns={["branchName", "cancelledBy"]}
       renderCard={(r) => (
         <RecordCard
+          actions={action(r, mode)}
           title={r.custName ?? r.contractNo}
           subtitle={`Kwitansi ${r.receiptNo} · ${r.contractNo}`}
           badge={<Status s={r.status} />}

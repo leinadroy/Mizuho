@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { CANCEL_STATUS_LABEL, type CancelRequestRow, type CancelStatus } from "@mizuho/shared";
 import { sortable } from "@/components/data-table/column-header";
@@ -7,6 +8,8 @@ import { DataTable } from "@/components/data-table/data-table";
 import { RecordCard } from "@/components/data-table/record-card";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { fmtDate, fmtLocal, fmtMoney } from "@/lib/format";
+import type { WriteMode } from "@/lib/write-mode";
+import { DecideCancelButtons } from "./decide-buttons";
 
 const sort = sortable<CancelRequestRow>;
 const TONE: Record<CancelStatus, Tone> = { REQUESTED: "amber", APPROVED: "red", REJECTED: "gray" };
@@ -14,7 +17,7 @@ const Status = ({ s }: { s: CancelStatus }) => <StatusBadge tone={TONE[s]}>{CANC
 const person = (name: string | null, nik: string | null) =>
   nik ? <div className="leading-tight">{name ?? "—"}<div className="text-xs text-muted-foreground">{nik}</div></div> : null;
 
-const columns: ColumnDef<CancelRequestRow, unknown>[] = [
+const baseColumns: ColumnDef<CancelRequestRow, unknown>[] = [
   { accessorKey: "status", ...sort("Status"), cell: ({ row }) => <Status s={row.original.status} /> },
   { accessorKey: "requestedAt", ...sort("Diajukan"), cell: ({ row }) => <span className="whitespace-nowrap">{fmtLocal(row.original.requestedAt)}</span> },
   { accessorKey: "lkhNo", ...sort("No. LKH") },
@@ -31,7 +34,15 @@ const columns: ColumnDef<CancelRequestRow, unknown>[] = [
   { accessorKey: "comments", header: "Catatan", enableSorting: false },
 ];
 
-export function CancelRequestTable(props: { data: CancelRequestRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode }) {
+const action = (r: CancelRequestRow, mode: WriteMode) => (r.status === "REQUESTED") ? <DecideCancelButtons r={r} mode={mode} /> : null;
+
+const columnsFor = (mode: WriteMode): ColumnDef<CancelRequestRow, unknown>[] => [
+  { id: "action", header: "Aksi", enableSorting: false, cell: ({ row }) => action(row.original, mode) },
+  ...baseColumns,
+];
+
+export function CancelRequestTable({ mode, ...props }: { data: CancelRequestRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode; mode: WriteMode }) {
+  const columns = useMemo(() => columnsFor(mode), [mode]);
   return (
     <DataTable
       columns={columns}
@@ -40,6 +51,7 @@ export function CancelRequestTable(props: { data: CancelRequestRow[]; total: num
       hiddenColumns={["lkhDate", "branchName"]}
       renderCard={(r) => (
         <RecordCard
+          actions={action(r, mode)}
           title={r.custName ?? r.contractNo}
           subtitle={`${r.contractNo}${r.receiptNo ? ` · Kwitansi ${r.receiptNo}` : ""}`}
           badge={<Status s={r.status} />}

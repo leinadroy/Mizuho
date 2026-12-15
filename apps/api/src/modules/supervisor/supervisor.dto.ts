@@ -78,3 +78,18 @@ export class ApproveSktDto {
   @ApiProperty() @IsString() @MaxLength(50)
   collateralNo!: string;
 }
+
+/** Satu kwitansi: kunci LKH + kontrak (unik di vmf_trn_rvcoll_comment). */
+export class ReceiptKeyDto {
+  @ApiProperty() @IsString() @MaxLength(50)
+  lkhNo!: string;
+
+  @ApiProperty() @IsString() @MaxLength(50)
+  contractNo!: string;
+}
+
+export class CancelRequestDto extends ReceiptKeyDto {
+  @ApiProperty({ description: 'Alasan batal (SPV_comments)' }) @IsString() @MaxLength(500)
+  @Matches(/\S/, { message: 'Alasan batal wajib diisi.' })
+  comment!: string;
+}

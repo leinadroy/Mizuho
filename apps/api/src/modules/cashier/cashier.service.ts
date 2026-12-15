@@ -1,15 +1,65 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { ReconcileRow, ReconcileSummary } from '@mizuho/shared';
-import { d, dt, LegacyDbService, like, nextDay, sql, where, type Sql } from '../../legacy/legacy-db.service.js';
+import { assertLegacyWrite, d, dt, LegacyDbService, legacyWriteEnabled, like, nextDay, sql, where, type Sql } from '../../legacy/legacy-db.service.js';
 import type { SupervisorQueryDto } from '../supervisor/supervisor.dto.js';
 
 /**
- * Rekonsiliasi kasir (baca saja): setiap kwitansi kolektor (vmf_trn_rvcoll_comment, ada no. kwitansi) dipasangkan
- * dengan hasil rekon kasir (vmf_trn_reconcile, kunci LKH + kontrak). Input rekon masih di aplikasi lama.
+ * Rekonsiliasi kasir: setiap kwitansi kolektor (vmf_trn_rvcoll_comment, ada no. kwitansi) dipasangkan dengan hasil
+ * rekon kasir (vmf_trn_reconcile, kunci LKH + kontrak). Rekon baru: lihat `reconcileOne` (fitur tulis `reconcile`).
  */
 @Injectable()
 export class CashierService {
+  private readonly logger = new Logger('Reconcile');
+
   constructor(private readonly db: LegacyDbService) {}
+
+  writeStatus() {
+    return { enabled: legacyWriteEnabled('reconcile') };
+  }
+
+  /**
+   * Rekon satu kwitansi (aturan disetujui user 2026-12-15, dari data lama + job VMF_INBOUND_PAYMENT):
+   * INSERT vmf_trn_reconcile dengan Cashier_No = sesi kasir OPEN di core (vmf_out_cashier) untuk cabang LKH (milik
+   * user ini diutamakan), Value_Date/created_date = sekarang, col_nik = kolektor LKH, Cash_Amount = uang yang diterima
+   * kasir, diff_value = nominal kwitansi, Receipt_No, Remarks, Parameter='Reconcile', Data_Status='HOLD'.
+   * Job lama mengirimnya ke sistem inti setelah LKH di-approve; selisih (Cash_Amount <> diff_value) diberi catatan
+   * reversal oleh job itu. Kwitansi batal / sedang diajukan batal / sudah direkon ditolak.
+   */
+  async reconcileOne(lkhNo: string, contractNo: string, amount: number, note: string, username: string) {
+    assertLegacyWrite('reconcile');
+    const [r] = await this.db.query<{
+      receiptNo: string | null; received: number | null; req: string; collNik: string | null; branchId: string | null; recon: number;
+    }>(sql`
+      SELECT TOP 1 NULLIF(k.struk_no, '') AS receiptNo, k.received_amt AS received, ISNULL(k.cancel_request, '') AS req,
+        h.coll_nik AS collNik, h.branch_id AS branchId,
+        (SELECT COUNT(*) FROM dbo.vmf_trn_reconcile x WHERE x.Lkh_no = k.ldv_no AND x.Agreement_No = k.contract_no) AS recon
+      FROM dbo.vmf_trn_rvcoll_comment k
+      LEFT JOIN inoutbnd.vmf_out_lkh_header h ON h.lkh_no = k.ldv_no
+      WHERE k.ldv_no = ${lkhNo} AND k.contract_no = ${contractNo}`);
+    if (!r?.receiptNo) throw new NotFoundException(`Kwitansi LKH ${lkhNo} / kontrak ${contractNo} tidak ditemukan.`);
+    if (r.recon) throw new ConflictException(`Kwitansi ${r.receiptNo} sudah direkonsiliasi.`);
+    if (r.req === '2') throw new ConflictException(`Kwitansi ${r.receiptNo} sudah dibatalkan.`);
+    if (r.req) throw new ConflictException(`Kwitansi ${r.receiptNo} sedang diajukan batal; tunggu keputusan admin.`);
+    if (!r.branchId) throw new BadRequestException(`Cabang LKH ${lkhNo} tidak diketahui.`);
+    const by = username.slice(0, 20);
+    const [cashier] = await this.db.query<{ cashierNo: string }>(sql`
+      SELECT TOP 1 cashier_no AS cashierNo FROM dbo.vmf_out_cashier
+      WHERE cashier_status = 'OPEN' AND cashier_no LIKE ${`${r.branchId}.%`}
+      ORDER BY CASE WHEN created_by = ${by} THEN 0 ELSE 1 END, date_open DESC`);
+    if (!cashier) throw new BadRequestException(`Belum ada sesi kasir OPEN di sistem inti untuk cabang ${r.branchId}. Buka kasir dulu.`);
+    const received = Math.round(Number(r.received ?? 0));
+    const [n] = await this.db.update('reconcile', sql`
+      INSERT INTO dbo.vmf_trn_reconcile (Cashier_No, Agreement_No, Value_Date, col_nik, Cash_Amount, Receipt_No, Remarks,
+        IS_BYTG, IS_OBLIGATION, Data_Status, created_by, created_date, Lkh_no, diff_value, Parameter)
+      SELECT ${cashier.cashierNo}, ${contractNo}, GETDATE(), ${r.collNik ?? ''}, ${amount}, ${r.receiptNo}, ${note},
+        '0', '0', 'HOLD', ${by}, GETDATE(), ${lkhNo}, ${received}, 'Reconcile'
+      WHERE NOT EXISTS (SELECT 1 FROM dbo.vmf_trn_reconcile x WHERE x.Lkh_no = ${lkhNo} AND x.Agreement_No = ${contractNo})
+        AND EXISTS (SELECT 1 FROM dbo.vmf_trn_rvcoll_comment k WHERE k.ldv_no = ${lkhNo} AND k.contract_no = ${contractNo}
+          AND ISNULL(k.cancel_request, '') = '')`);
+    if (!n) throw new ConflictException(`Kwitansi ${r.receiptNo}: statusnya baru saja berubah.`);
+    this.logger.log(`Rekon ${r.receiptNo} (${lkhNo} / ${contractNo}) oleh ${username}: kasir ${cashier.cashierNo}, ${amount} vs kwitansi ${received}`);
+    return { cashierNo: cashier.cashierNo, amount, received, difference: amount - received };
+  }
 
   private base() {
     return sql`

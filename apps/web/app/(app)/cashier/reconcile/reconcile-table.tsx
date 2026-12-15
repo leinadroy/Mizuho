@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { RECON_STATUS_LABEL, type ReconcileRow, type ReconStatus } from "@mizuho/shared";
 import { sortable } from "@/components/data-table/column-header";
@@ -7,13 +8,15 @@ import { DataTable } from "@/components/data-table/data-table";
 import { RecordCard } from "@/components/data-table/record-card";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { fmtDate, fmtLocal, fmtMoney } from "@/lib/format";
+import type { WriteMode } from "@/lib/write-mode";
+import { ReconcileButton } from "./reconcile-button";
 
 const sort = sortable<ReconcileRow>;
 const TONE: Record<ReconStatus, Tone> = { PENDING: "amber", RECONCILED: "green", CANCELLED: "red" };
 const Status = ({ s }: { s: ReconStatus }) => <StatusBadge tone={TONE[s]}>{RECON_STATUS_LABEL[s]}</StatusBadge>;
 const money = (n: number | null) => <span className="tabular-nums">{n == null ? "" : fmtMoney(n)}</span>;
 
-const columns: ColumnDef<ReconcileRow, unknown>[] = [
+const baseColumns: ColumnDef<ReconcileRow, unknown>[] = [
   { accessorKey: "status", ...sort("Status"), cell: ({ row }) => <Status s={row.original.status} /> },
   { accessorKey: "contractNo", ...sort("No Kontrak") },
   { accessorKey: "custName", ...sort("Nama Customer") },
@@ -37,7 +40,15 @@ const columns: ColumnDef<ReconcileRow, unknown>[] = [
   { accessorKey: "branchName", header: "Cabang", enableSorting: false },
 ];
 
-export function ReconcileTable(props: { data: ReconcileRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode }) {
+const action = (r: ReconcileRow, mode: WriteMode) => (r.status === "PENDING" && r.receiptNo) ? <ReconcileButton r={r} mode={mode} /> : null;
+
+const columnsFor = (mode: WriteMode): ColumnDef<ReconcileRow, unknown>[] => [
+  { id: "action", header: "Aksi", enableSorting: false, cell: ({ row }) => action(row.original, mode) },
+  ...baseColumns,
+];
+
+export function ReconcileTable({ mode, ...props }: { data: ReconcileRow[]; total: number; page: number; pageSize: number; filters: React.ReactNode; mode: WriteMode }) {
+  const columns = useMemo(() => columnsFor(mode), [mode]);
   return (
     <DataTable
       columns={columns}
@@ -46,6 +57,7 @@ export function ReconcileTable(props: { data: ReconcileRow[]; total: number; pag
       hiddenColumns={["lkhDate", "ambc", "paidAt", "reconciledAt", "cashierNo", "branchName"]}
       renderCard={(r) => (
         <RecordCard
+          actions={action(r, mode)}
           title={r.custName ?? r.contractNo}
           subtitle={`${r.contractNo} · ${r.lkhNo}`}
           badge={<Status s={r.status} />}

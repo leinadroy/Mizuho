@@ -5,6 +5,7 @@ import { UrlFilters, type UrlFilter } from "@/components/url-filters";
 import { fmtMoney } from "@/lib/format";
 import { branchItems, collectorItems, itemsOf, loadList, LoadError, ReadOnlyNote } from "@/lib/legacy-list";
 import { getAccess } from "@/lib/session";
+import { writeMode } from "@/lib/write-mode";
 import { ReconcileTable } from "./reconcile-table";
 
 const TITLE = "Reconcile";
@@ -22,7 +23,8 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 
 /** Rekonsiliasi setoran kolektor oleh kasir: kwitansi kolektor dibandingkan dengan uang yang diterima kasir. */
 export default async function ReconcilePage({ searchParams }: PageProps<"/cashier/reconcile">) {
-  const { view } = await getAccess("cashier-reconcile");
+  const { view, edit } = await getAccess("cashier-reconcile");
+  const mode = await writeMode("/cashier/write-status", edit);
   if (!view) return <><PageHeader title={TITLE} /><Forbidden /></>;
   const { result, error, options, param, page, pageSize } = await loadList<ReconcileRow, { summary: ReconcileSummary }>(
     "/cashier/reconcile", await searchParams, ["status", "branch", "collector", "dateFrom", "dateTo"],
@@ -39,7 +41,7 @@ export default async function ReconcilePage({ searchParams }: PageProps<"/cashie
   return (
     <div className="space-y-4">
       <PageHeader title={TITLE} description="Kwitansi yang diterima kolektor dibandingkan dengan setoran yang diterima kasir, per kontrak." />
-      <ReadOnlyNote>Input rekon (Add Note, jumlah diterima) masih dilakukan di aplikasi lama.</ReadOnlyNote>
+      {mode === "off" && <ReadOnlyNote>Input rekon belum diaktifkan di server; rekon masih dilakukan di aplikasi lama.</ReadOnlyNote>}
       <LoadError message={error} />
       {s && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -50,7 +52,7 @@ export default async function ReconcilePage({ searchParams }: PageProps<"/cashie
           <Stat label="Total Difference" value={fmtMoney(s.difference)} />
         </div>
       )}
-      <ReconcileTable data={result.data} total={result.total} page={page} pageSize={pageSize} filters={<UrlFilters filters={filters} />} />
+      <ReconcileTable data={result.data} total={result.total} page={page} pageSize={pageSize} filters={<UrlFilters filters={filters} />} mode={mode} />
     </div>
   );
 }

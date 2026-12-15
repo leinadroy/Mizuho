@@ -4,7 +4,8 @@ import { canView, CASHIER_KEYS, DASHBOARD_KEYS, REPORT_KEYS, SUPERVISOR_KEYS } f
 import { CurrentUser, Menu } from '../../common/decorators.js';
 import { legacyWriteEnabled } from '../../legacy/legacy-db.service.js';
 import type { AuthUser } from '../auth/auth.types.js';
-import { ApproveCcDto, ApproveSktDto, PositionQueryDto, SupervisorQueryDto } from './supervisor.dto.js';
+import { ApproveCcDto, ApproveSktDto, CancelRequestDto, PositionQueryDto, SupervisorQueryDto } from './supervisor.dto.js';
+import { ReceiptCancelService } from './receipt-cancel.service.js';
 import { SupervisorService } from './supervisor.service.js';
 
 /**
@@ -15,7 +16,7 @@ import { SupervisorService } from './supervisor.service.js';
 @ApiBearerAuth()
 @Controller('supervisor')
 export class SupervisorController {
-  constructor(private readonly service: SupervisorService) {}
+  constructor(private readonly service: SupervisorService, private readonly cancel: ReceiptCancelService) {}
 
   /** Pilihan filter (dipakai juga oleh halaman Cashier) cabang & kolektor; untuk user yang boleh melihat minimal satu halaman Supervisor. */
   @Get('options')
@@ -115,5 +116,19 @@ export class SupervisorController {
   @Menu('cancel-receipt')
   receipts(@Query() q: SupervisorQueryDto) {
     return this.service.receipts(q);
+  }
+
+  @Get('receipts/write-status')
+  @Menu('cancel-receipt')
+  receiptsWriteStatus() {
+    return this.cancel.writeStatus();
+  }
+
+  /** Ajukan batal satu kwitansi (perlu hak ubah menu Cancel Kwitansi dan fitur `cancel-receipt`). */
+  @Post('receipts/cancel')
+  @HttpCode(200)
+  @Menu('cancel-receipt')
+  requestCancel(@Body() body: CancelRequestDto, @CurrentUser() user: AuthUser) {
+    return this.cancel.request(body.lkhNo, body.contractNo, body.comment.trim(), user.username);
   }
 }

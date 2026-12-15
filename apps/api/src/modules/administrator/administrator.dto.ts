@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
+import { ReceiptKeyDto } from '../supervisor/supervisor.dto.js';
 import type { ArhProfileInput, LegacyUserCreate, LegacyUserInput } from '@mizuho/shared';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -72,4 +73,13 @@ export class LegacyUserUpdateDto extends LegacyUserFields implements LegacyUserI
 export class EmployeeSearchDto {
   @IsOptional() @IsString() @MaxLength(50)
   search?: string;
+}
+
+/** Keputusan admin atas pengajuan batal kwitansi; alasan wajib bila ditolak (dicek di service). */
+export class CancelDecisionDto extends ReceiptKeyDto {
+  @ApiProperty({ description: 'true = setujui batal, false = tolak' }) @IsBoolean()
+  approve!: boolean;
+
+  @ApiProperty() @Transform(trim) @IsString() @MaxLength(255)
+  comment!: string;
 }
