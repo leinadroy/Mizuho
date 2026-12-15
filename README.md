@@ -185,7 +185,8 @@ menu lain tetap jalan.
 - Salin user web aplikasi lama ke login Mizuho: `npm --prefix apps/api run db:import-legacy-users` (uji coba, hanya
   menghitung), lalu tambahkan `-- --apply` untuk menulis. Password lama langsung di-hash bcrypt dan tidak pernah
   ditampilkan. User tanpa password teks dibuat nonaktif (perlu reset). Role baru belum punya akses menu: atur di
-  Security → Role Access. Aman diulang: username yang sudah ada dilewati.
+  Security → Hak Akses Role, atau isi awal dengan `npm --prefix apps/api run db:legacy-role-access -- --apply`
+  (lihat saja; menimpa akses 8 role itu). Aman diulang: username yang sudah ada dilewati.
 - Mobile Setup: parameter aplikasi HP (`mc_mst_mobile_setup`), baca saja; nilai key berisi PASSWORD/TOKEN/SECRET tidak
   pernah diambil dari database.
 - Dashboard: target = kontrak & AMBC di LKH, realisasi = hasil kunjungan & pembayaran; status HP dan durasi aktif dari

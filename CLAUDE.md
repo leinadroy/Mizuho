@@ -49,6 +49,9 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
   web users (ADM, ADMHO, AMH, ARH, BRO, CSH, SPU, SPV) into AppUser, one role per legacy type (no menu access). `user_pwd`
   is plaintext and goes straight into bcrypt; users without it (MD5 only) or with status `N` are created inactive.
   Existing usernames are skipped. Never print password values.
+  Their starting menu access (view only, no Security) comes from `scripts/legacy-role-access.ts`
+  (`db:legacy-role-access [-- --apply]`, overwrites only those 8 roles); legacy access is hard-coded in GeneXus, so the
+  mapping was agreed with the user, not copied.
 - Web pages load filter options and the list together with `loadList`/`loadAdminList` from `lib/legacy-list.tsx`
   (extra response fields such as `summary` via the second type parameter).
 - Cashier reconcile = receipts in `vmf_trn_rvcoll_comment` joined to `vmf_trn_reconcile` on LKH + contract.
