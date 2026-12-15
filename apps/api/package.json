@@ -20,7 +20,8 @@
     "db:pull": "prisma db pull",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
-    "db:seed": "tsx scripts/seed.ts"
+    "db:seed": "tsx scripts/seed.ts",
+    "db:import-legacy-users": "tsx scripts/import-legacy-users.ts"
   },
   "dependencies": {
     "@mizuho/shared": "file:../../packages/shared",

@@ -44,7 +44,11 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
   `hasDate()`), so they are not shifted by time zones; web formats them with `fmtLocal`/`fmtDate`. Columns without indexes (e.g. `ldv_no` in `mc_trn_photo`, `vmf_trn_rvcoll_comment`) are only
   queried for the rows of the current page.
 - Supervisor, Cashier and Administrator pages are read-only for now; approve/validate/reconcile/user-edit buttons need the exact write
-  rules confirmed first. Never select the password columns of `mc_mst_users` (`user_pwd`, `encrypted_pwd`).
+  rules confirmed first. Never select the password columns of `mc_mst_users` (`user_pwd`, `encrypted_pwd`), with one exception:
+  `apps/api/scripts/import-legacy-users.ts` (`npm --prefix apps/api run db:import-legacy-users [-- --apply]`) copies the
+  web users (ADM, ADMHO, AMH, ARH, BRO, CSH, SPU, SPV) into AppUser, one role per legacy type (no menu access). `user_pwd`
+  is plaintext and goes straight into bcrypt; users without it (MD5 only) or with status `N` are created inactive.
+  Existing usernames are skipped. Never print password values.
 - Web pages load filter options and the list together with `loadList`/`loadAdminList` from `lib/legacy-list.tsx`
   (extra response fields such as `summary` via the second type parameter).
 - Cashier reconcile = receipts in `vmf_trn_rvcoll_comment` joined to `vmf_trn_reconcile` on LKH + contract.
