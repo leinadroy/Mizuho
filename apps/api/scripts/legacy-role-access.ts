@@ -4,8 +4,8 @@
 //   npm run db:legacy-role-access -- --apply -> tulis (menimpa akses role-role ini saja)
 //
 // Aplikasi lama tidak menyimpan hak akses menu di database (tertanam di program GeneXus), jadi pemetaan ini disusun
-// dari tugas tiap tipe user dan disetujui user 2026-12-15. Semua hanya LIHAT: hak ubah dinyalakan saat tombol
-// approve/validasi dibuat. Security (Users/Role/Hak Akses) tetap hanya Admin. Setelah ini, ubah lewat
+// dari tugas tiap tipe user dan disetujui user 2026-12-15. Semua hanya LIHAT, kecuali hak UBAH di EDIT (Edit
+// Collectors ARH untuk SPU/ADM/ADMHO, disetujui user 2026-12-15); hak ubah lain dinyalakan saat tombolnya dibuat. Security (Users/Role/Hak Akses) tetap hanya Admin. Setelah ini, ubah lewat
 // Security -> Hak Akses Role; menjalankan ulang script dengan --apply akan mengembalikan ke pemetaan di bawah.
 import 'dotenv/config';
 import { MATRIX_ITEMS } from '@mizuho/shared';
@@ -32,11 +32,20 @@ const ACCESS: Record<string, string[]> = {
   AMH: [...group('Dashboard'), 'approve-skt', 'report-photo-skt'],
 };
 
+/** Menu yang juga boleh DIUBAH per role (harus ada juga di ACCESS role itu). */
+const EDIT: Record<string, string[]> = {
+  ADM: ['arh'],
+  ADMHO: ['arh'],
+  SPU: ['arh'],
+};
+
 async function main() {
   const known = new Set(MATRIX_ITEMS.map((i) => i.key));
   for (const [role, keys] of Object.entries(ACCESS)) {
     const unknown = keys.filter((k) => !known.has(k));
     if (unknown.length) throw new Error(`Key menu tidak dikenal untuk ${role}: ${unknown.join(', ')}`);
+    const stray = (EDIT[role] ?? []).filter((k) => !keys.includes(k));
+    if (stray.length) throw new Error(`Hak ubah tanpa hak lihat untuk ${role}: ${stray.join(', ')}`);
   }
   const prisma = new PrismaClient({ adapter: createAdapter() });
   try {
@@ -44,15 +53,16 @@ async function main() {
     const missing = Object.keys(ACCESS).filter((r) => !roles.some((x) => x.name === r));
     for (const role of roles) {
       const keys = [...new Set(ACCESS[role.name])];
-      console.log(`${role.name.padEnd(6)} ${keys.length} menu: ${keys.join(', ')}`);
+      const edit = EDIT[role.name] ?? [];
+      console.log(`${role.name.padEnd(6)} ${keys.length} menu: ${keys.join(', ')}${edit.length ? ` | ubah: ${edit.join(', ')}` : ''}`);
       if (!apply) continue;
       await prisma.$transaction([
         prisma.roleAccess.deleteMany({ where: { roleId: role.id } }),
-        prisma.roleAccess.createMany({ data: keys.map((menuKey) => ({ roleId: role.id, menuKey, canEdit: false })) }),
+        prisma.roleAccess.createMany({ data: keys.map((menuKey) => ({ roleId: role.id, menuKey, canEdit: edit.includes(menuKey) })) }),
       ]);
     }
     if (missing.length) console.log(`Role belum ada (jalankan db:import-legacy-users dulu): ${missing.join(', ')}`);
-    console.log(apply ? 'Selesai: hak akses ditulis (lihat saja).' : 'UJI COBA (tidak ada yang ditulis). Tambah --apply untuk menulis.');
+    console.log(apply ? 'Selesai: hak akses ditulis.' : 'UJI COBA (tidak ada yang ditulis). Tambah --apply untuk menulis.');
   } finally {
     await prisma.$disconnect();
   }

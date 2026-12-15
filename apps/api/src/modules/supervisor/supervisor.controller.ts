@@ -30,7 +30,7 @@ export class SupervisorController {
   @Get('write-status')
   @Menu('approve-lkh')
   writeStatus() {
-    return { enabled: legacyWriteEnabled() };
+    return { enabled: legacyWriteEnabled('approve-lkh') };
   }
 
   /** Approve satu LKH (perlu hak ubah menu Approve LKH). Ditolak selama LEGACY_WRITE_ENABLED belum `true`. */

@@ -42,6 +42,37 @@ export interface ArhRow {
 export interface ArhDetail {
   arh: ArhRow;
   collectors: LegacyUserRow[];
+  /** Saklar tulis fitur `arh` (LEGACY_WRITE_ENABLED) aktif di server. */
+  writeEnabled: boolean;
+}
+
+/** Kolektor (CRC) yang bisa dipilih di Edit Collectors ARH, beserta ARH-nya sekarang. */
+export interface ArhCandidate {
+  nik: string;
+  name: string | null;
+  branchName: string | null;
+  active: boolean;
+  arhNik: string | null;
+  arhName: string | null;
+}
+
+/** Data karyawan ARH yang bisa diubah lewat tombol Edit (mc_mst_users). */
+export interface ArhProfile {
+  nik: string;
+  userId: string;
+  name: string;
+  email: string;
+  branchId: string;
+  mobilePhone: string;
+  jabatan: string;
+  active: boolean;
+}
+
+export type ArhProfileInput = Omit<ArhProfile, 'nik' | 'userId'>;
+
+export interface ArhSaveResult {
+  added: number;
+  removed: number;
 }
 
 export const CANCEL_STATUSES = ['REQUESTED', 'APPROVED', 'REJECTED'] as const;

@@ -149,14 +149,14 @@ export class SupervisorService {
    * Hanya LKH yang sudah close batch dan belum di-approve. Terkunci saklar LEGACY_WRITE_ENABLED.
    */
   async approveLkh(lkhNo: string, username: string) {
-    assertLegacyWrite();
+    assertLegacyWrite('approve-lkh');
     const [h] = await this.db.query<{ closeBatch: string | null; appStatus: string | null }>(
       sql`SELECT close_batch AS closeBatch, App_Status AS appStatus FROM inoutbnd.vmf_in_lkh_header WHERE lkh_no = ${lkhNo}`,
     );
     if (!h) throw new NotFoundException(`LKH ${lkhNo} belum dikirim dari HP kolektor.`);
     if (h.appStatus === 'APP') throw new ConflictException(`LKH ${lkhNo} sudah di-approve.`);
     if (h.closeBatch !== 'Y') throw new ConflictException(`LKH ${lkhNo} belum close batch, belum bisa di-approve.`);
-    const n = await this.db.update(sql`
+    const [n] = await this.db.update('approve-lkh', sql`
       UPDATE inoutbnd.vmf_in_lkh_header
       SET App_Status = 'APP', Data_Status = 'HOLD', lastupdate_by = ${username.slice(0, 20)}, lastupdate_timestamp = GETDATE()
       WHERE lkh_no = ${lkhNo} AND close_batch = 'Y' AND (App_Status IS NULL OR App_Status <> 'APP')`);

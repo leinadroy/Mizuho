@@ -1,6 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import type { AdministratorOptions, ArhDetail, ArhRow, CancelRequestRow, LegacyRoleOption, LegacyUserRow } from '@mizuho/shared';
-import { d, dt, hasDate, LegacyDbService, like, nextDay, sql, where, type Sql } from '../../legacy/legacy-db.service.js';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import type { AdministratorOptions, ArhCandidate, ArhDetail, ArhProfile, ArhProfileInput, ArhRow, ArhSaveResult, CancelRequestRow, LegacyRoleOption, LegacyUserRow } from '@mizuho/shared';
+import { d, dt, hasDate, join, LegacyDbService, legacyWriteEnabled, like, nextDay, sql, where, type Sql } from '../../legacy/legacy-db.service.js';
 import type { SupervisorQueryDto } from '../supervisor/supervisor.dto.js';
 
 /** Kolom user lama yang boleh ditampilkan. Kolom password (user_pwd, encrypted_pwd) sengaja tidak pernah dipilih. */
@@ -27,6 +27,8 @@ const searchOf = (q: SupervisorQueryDto) => (q.search?.trim() ? like(q.search.tr
  */
 @Injectable()
 export class AdministratorService {
+  private readonly logger = new Logger('ArhEdit');
+
   constructor(private readonly db: LegacyDbService) {}
 
   async options(): Promise<AdministratorOptions> {
@@ -82,7 +84,83 @@ export class AdministratorService {
     const [arh] = await this.db.query<ArhRow>(this.arhInner([sql`a.coll_nik = ${nik}`]));
     if (!arh) throw new NotFoundException(`Area Recovery Head ${nik} tidak ditemukan.`);
     const rows = await this.db.query<RawUser>(sql`${USER_SELECT} WHERE u.spv_nik = ${nik} ORDER BY u.coll_name, u.user_id`);
-    return { arh, collectors: rows.map(toUser) };
+    return { arh, collectors: rows.map(toUser), writeEnabled: legacyWriteEnabled('arh') };
+  }
+
+  /** Data karyawan ARH untuk form Edit. Tidak memilih kolom password. */
+  async arhProfile(nik: string): Promise<ArhProfile> {
+    const [r] = await this.db.query<Omit<ArhProfile, 'active'> & { active: number | boolean }>(sql`
+      SELECT TOP 1 coll_nik AS nik, user_id AS userId, ISNULL(coll_name, '') AS name, ISNULL(email_addr, '') AS email,
+        ISNULL(empl_branch, '') AS branchId, ISNULL(mobile_phone, '') AS mobilePhone, ISNULL(jabatan, '') AS jabatan,
+        CASE WHEN user_status = 'N' THEN 0 ELSE 1 END AS active
+      FROM dbo.mc_mst_users WHERE coll_nik = ${nik} AND user_type = 'ARH'`);
+    if (!r) throw new NotFoundException(`Area Recovery Head ${nik} tidak ditemukan.`);
+    return { ...r, active: Boolean(r.active) };
+  }
+
+  /**
+   * Edit data karyawan ARH di mc_mst_users: nama, email, cabang, no. HP, jabatan, status (aktif = status lama
+   * dipertahankan/'' bila sebelumnya 'N'; nonaktif = 'N'). Nama baru ikut ditulis ke spv_name employee di bawahnya.
+   * NIK, user_id, user_type dan password tidak diubah. Fitur `arh` di LEGACY_WRITE_ENABLED.
+   */
+  async saveArhProfile(nik: string, input: ArhProfileInput, username: string): Promise<ArhProfile> {
+    const before = await this.arhProfile(nik);
+    const [branch] = await this.db.query<{ n: number }>(sql`SELECT COUNT(*) AS n FROM dbo.vmf_mst_branch WHERE branch_id = ${input.branchId}`);
+    if (!branch?.n) throw new BadRequestException(`Cabang ${input.branchId} tidak dikenal.`);
+    const by = username.slice(0, 20);
+    const qs: Sql[] = [sql`
+      UPDATE dbo.mc_mst_users SET coll_name = ${input.name}, email_addr = ${input.email}, empl_branch = ${input.branchId},
+        mobile_phone = ${input.mobilePhone}, jabatan = ${input.jabatan},
+        user_status = CASE WHEN ${input.active ? 1 : 0} = 1 THEN CASE WHEN user_status = 'N' THEN '' ELSE user_status END ELSE 'N' END,
+        lastupdate_by = ${by}, lastupdate_timestamp = GETDATE()
+      WHERE coll_nik = ${nik} AND user_type = 'ARH'`];
+    if (input.name !== before.name) {
+      qs.push(sql`UPDATE dbo.mc_mst_users SET spv_name = ${input.name}, lastupdate_by = ${by}, lastupdate_timestamp = GETDATE()
+        WHERE spv_nik = ${nik}`);
+    }
+    await this.db.update('arh', ...qs);
+    const changed = (Object.keys(input) as (keyof ArhProfileInput)[]).filter((k) => input[k] !== before[k]);
+    this.logger.log(`Data ARH ${nik} diubah oleh ${username}: ${changed.join(', ') || 'tidak ada perubahan'}`);
+    return this.arhProfile(nik);
+  }
+
+  /** Kolektor (CRC) yang sekarang di bawah ARH ini: daftar Edit Collectors (hanya untuk melepas). */
+  arhCandidates(nik: string): Promise<ArhCandidate[]> {
+    return this.db.query<ArhCandidate & { active: number | boolean }>(sql`
+      SELECT u.coll_nik AS nik, u.coll_name AS name, b.branch_name AS branchName,
+        CASE WHEN u.user_status = 'N' THEN 0 ELSE 1 END AS active,
+        u.spv_nik AS arhNik, u.spv_name AS arhName
+      FROM dbo.mc_mst_users u
+      LEFT JOIN dbo.vmf_mst_branch b ON b.branch_id = u.empl_branch
+      WHERE u.user_type = 'CRC' AND u.coll_nik <> '' AND u.spv_nik = ${nik}
+      ORDER BY u.coll_name, u.coll_nik`).then((rows) => rows.map((r) => ({ ...r, active: Boolean(r.active) })));
+  }
+
+  /**
+   * Edit Collectors: daftar NIK kolektor yang tetap di bawah ARH ini. Hanya boleh berisi kolektor (CRC) yang sekarang
+   * sudah di bawah ARH ini (keputusan user 2026-12-15: tidak menambah/memindah dari ARH lain); yang tidak ada di daftar
+   * dilepas (spv_nik/spv_name dikosongkan). lastupdate_by = username Mizuho (maks. 20). Fitur `arh` di LEGACY_WRITE_ENABLED.
+   */
+  async saveArhCollectors(nik: string, collectorNiks: string[], username: string): Promise<ArhSaveResult> {
+    const [arh] = await this.db.query<{ nik: string }>(
+      sql`SELECT TOP 1 coll_nik AS nik FROM dbo.mc_mst_users WHERE coll_nik = ${nik} AND user_type = 'ARH'`,
+    );
+    if (!arh) throw new NotFoundException(`Area Recovery Head ${nik} tidak ditemukan.`);
+    const wanted = [...new Set(collectorNiks.map((x) => x.trim()).filter(Boolean))];
+    const current = (await this.db.query<{ nik: string }>(
+      sql`SELECT coll_nik AS nik FROM dbo.mc_mst_users WHERE user_type = 'CRC' AND spv_nik = ${nik}`,
+    )).map((r) => r.nik);
+    const outside = wanted.filter((x) => !current.includes(x));
+    if (outside.length) throw new BadRequestException(`Bukan kolektor ARH ini: ${outside.join(', ')}`);
+    const remove = current.filter((x) => !wanted.includes(x));
+    if (!remove.length) return { added: 0, removed: 0 };
+
+    const by = username.slice(0, 20);
+    await this.db.update('arh', sql`
+      UPDATE dbo.mc_mst_users SET spv_nik = '', spv_name = '', lastupdate_by = ${by}, lastupdate_timestamp = GETDATE()
+      WHERE user_type = 'CRC' AND spv_nik = ${nik} AND coll_nik IN (${join(remove)})`);
+    this.logger.log(`ARH ${nik} diubah oleh ${username}: ${remove.length} kolektor dilepas (${remove.join(', ')})`);
+    return { added: 0, removed: remove.length };
   }
 
   // ── Cancel Approve ──────────────────────────────────────────────────

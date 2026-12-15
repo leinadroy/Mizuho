@@ -58,12 +58,21 @@ export function nextDay(iso: string): string {
  * menolak SQL selain SELECT / WITH. Database ini juga dibaca sistem inti, jadi jangan ubah strukturnya.
  * URL di `LEGACY_DATABASE_URL` (apps/api/.env); sebaiknya pakai login dengan role db_datareader saja.
  */
-/** Saklar tulis ke database lama (`LEGACY_WRITE_ENABLED=true` di apps/api/.env); bawaan: mati. */
-export const legacyWriteEnabled = () => process.env.LEGACY_WRITE_ENABLED?.trim().toLowerCase() === 'true';
+/**
+ * Fitur yang boleh menulis ke database lama. Saklar `LEGACY_WRITE_ENABLED` di apps/api/.env berisi daftar fitur
+ * yang aktif, dipisah koma (mis. `arh` atau `arh,approve-lkh`); `true` = semua, kosong/`false` = tidak ada.
+ */
+export type LegacyWriteFeature = 'approve-lkh' | 'arh';
 
-export function assertLegacyWrite() {
-  if (!legacyWriteEnabled()) {
-    throw new ServiceUnavailableException('Perubahan data ke aplikasi lama belum diaktifkan (LEGACY_WRITE_ENABLED di apps/api/.env).');
+export function legacyWriteEnabled(feature: LegacyWriteFeature): boolean {
+  const v = (process.env.LEGACY_WRITE_ENABLED ?? '').trim().toLowerCase();
+  if (v === 'true') return true;
+  return v.split(',').map((x) => x.trim()).includes(feature);
+}
+
+export function assertLegacyWrite(feature: LegacyWriteFeature) {
+  if (!legacyWriteEnabled(feature)) {
+    throw new ServiceUnavailableException(`Perubahan data ke aplikasi lama untuk fitur ini belum diaktifkan (LEGACY_WRITE_ENABLED di apps/api/.env, fitur "${feature}").`);
   }
 }
 
@@ -81,14 +90,16 @@ export class LegacyDbService implements OnModuleDestroy {
   }
 
   /**
-   * Satu-satunya jalur tulis ke database lama: hanya UPDATE, dan hanya bila saklar `LEGACY_WRITE_ENABLED=true`
-   * di apps/api/.env. Saklar dicek sebelum koneksi dibuka, jadi selama `false` tidak ada yang ditulis.
-   * Mengembalikan jumlah baris yang berubah.
+   * Satu-satunya jalur tulis ke database lama: hanya UPDATE, dan hanya bila fiturnya aktif di `LEGACY_WRITE_ENABLED`.
+   * Saklar dicek sebelum koneksi dibuka. Beberapa UPDATE dijalankan dalam satu transaksi.
+   * Mengembalikan jumlah baris yang berubah per UPDATE.
    */
-  async update(q: Sql): Promise<number> {
-    assertLegacyWrite();
-    if (!/^\s*UPDATE\b/i.test(q.strings[0] ?? '')) throw new Error('LegacyDbService.update hanya menjalankan UPDATE.');
-    return this.db.$executeRaw(q);
+  async update(feature: LegacyWriteFeature, ...qs: Sql[]): Promise<number[]> {
+    assertLegacyWrite(feature);
+    for (const q of qs) {
+      if (!/^\s*UPDATE\b/i.test(q.strings[0] ?? '')) throw new Error('LegacyDbService.update hanya menjalankan UPDATE.');
+    }
+    return this.db.$transaction(qs.map((q) => this.db.$executeRaw(q)));
   }
 
   async query<T>(q: Sql): Promise<T[]> {

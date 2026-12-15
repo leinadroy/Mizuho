@@ -51,19 +51,29 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
 - Return dates as text with the `dt()`/`d()` helpers (they also blank GeneXus' empty date 1753-01-01; test with
   `hasDate()`), so they are not shifted by time zones; web formats them with `fmtLocal`/`fmtDate`. Columns without indexes (e.g. `ldv_no` in `mc_trn_photo`, `vmf_trn_rvcoll_comment`) are only
   queried for the rows of the current page.
-- Supervisor, Cashier and Administrator pages are read-only for now; approve/validate/reconcile/user-edit buttons need the exact write
-  rules confirmed first.
-  Approve LKH is the only write: `POST /supervisor/lkh/:lkhNo/approve` (edit right on `approve-lkh`) sets App_Status='APP',
-  Data_Status='HOLD', lastupdate_by = Mizuho username (20 chars), lastupdate_timestamp, only for close_batch='Y' and not yet
-  APP; a legacy job then sends it to core IFIN. All legacy writes go through `LegacyDbService.update()`, which refuses
-  unless `LEGACY_WRITE_ENABLED=true` in `apps/api/.env`. The user chose to keep it `false` (2026-12-15): never turn it on
-  or test a real approve without the user saying so. Web: `GET /supervisor/write-status` picks the button mode
-  (off / no-access / on). Never select the password columns of `mc_mst_users` (`user_pwd`, `encrypted_pwd`), with two exceptions: the login check above and
+- Supervisor, Cashier and Administrator pages are read-only except the writes below; validate/reconcile/user-edit
+  buttons need the exact write rules confirmed first. All legacy writes go through `LegacyDbService.update(feature, …)`
+  (UPDATE only, one transaction). It refuses unless the feature is listed in `LEGACY_WRITE_ENABLED` in `apps/api/.env`
+  (comma list: `arh`, `approve-lkh`; `true` = all, `false` = none). The local value is `arh` (user, 2026-12-15).
+  - Approve LKH: `POST /supervisor/lkh/:lkhNo/approve` (edit right on `approve-lkh`) sets App_Status='APP',
+    Data_Status='HOLD', lastupdate_by = Mizuho username (20 chars), lastupdate_timestamp, only for close_batch='Y' and
+    not yet APP; a legacy job then sends it to core IFIN. The user chose to keep `approve-lkh` off (2026-12-15): never
+    turn it on or test a real approve without the user saying so. Web: `GET /supervisor/write-status` picks the button
+    mode (off / no-access / on).
+  - Edit Collectors ARH: `GET /administrator/arh/:nik/collectors` lists only the CRCs now under that ARH;
+    `PUT /administrator/arh/:nik/collectors` (edit right on `arh`) takes the NIKs that stay. Removed ones get
+    spv_nik/spv_name blanked plus lastupdate_by/timestamp. Remove only (user, 2026-12-15): a NIK not already under the
+    ARH is refused, so nothing is added or moved from another ARH. Web: `administrator/arh/[nik]/edit`.
+  - Edit ARH data: `PUT /administrator/arh/:nik/profile` (edit right on `arh`, feature `arh`) updates coll_name, email_addr,
+    empl_branch (must exist in vmf_mst_branch), mobile_phone, jabatan and user_status (inactive = 'N'; active keeps ''/NULL,
+    'N' becomes ''). A new name is also written to spv_name of users with spv_nik = the ARH. NIK, user_id, user_type and
+    passwords are never changed. Web: `administrator/arh/[nik]/profile` (Edit button next to Edit Collectors).
+  Never select the password columns of `mc_mst_users` (`user_pwd`, `encrypted_pwd`), with two exceptions: the login check above and
   `apps/api/scripts/import-legacy-users.ts` (`npm --prefix apps/api run db:import-legacy-users [-- --apply]`) copies the
   web users (ADM, ADMHO, AMH, ARH, BRO, CSH, SPU, SPV) into AppUser, one role per legacy type (no menu access). `user_pwd`
   is plaintext and goes straight into bcrypt; users without it (MD5 only) or with status `N` are created inactive.
   Existing usernames are skipped. Never print password values.
-  Their starting menu access (view only, no Security) comes from `scripts/legacy-role-access.ts`
+  Their starting menu access (view only, plus edit on `arh` for SPU/ADM/ADMHO; no Security) comes from `scripts/legacy-role-access.ts`
   (`db:legacy-role-access [-- --apply]`, overwrites only those 8 roles); legacy access is hard-coded in GeneXus, so the
   mapping was agreed with the user, not copied.
 - Web pages load filter options and the list together with `loadList`/`loadAdminList` from `lib/legacy-list.tsx`
