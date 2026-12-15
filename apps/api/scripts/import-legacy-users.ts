@@ -15,11 +15,12 @@
 import 'dotenv/config';
 import { randomBytes } from 'node:crypto';
 import { PrismaMssql } from '@prisma/adapter-mssql';
+import { LEGACY_WEB_USER_TYPES } from '@mizuho/shared';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { createAdapter } from '../src/prisma/adapter.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 
-const WEB_TYPES = ['ADM', 'ADMHO', 'AMH', 'ARH', 'BRO', 'CSH', 'SPU', 'SPV'];
+const WEB_TYPES = LEGACY_WEB_USER_TYPES;
 const apply = process.argv.includes('--apply');
 
 interface LegacyUser {

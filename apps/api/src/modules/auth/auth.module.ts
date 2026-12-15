@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { JwtAuthGuard, MenuAccessGuard } from './guards.js';
+import { LegacyLogin } from './legacy-login.js';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { JwtAuthGuard, MenuAccessGuard } from './guards.js';
   controllers: [AuthController],
   providers: [
     AuthService,
+    LegacyLogin,
     // Urutan penting: JWT dulu (mengisi req.user), lalu hak akses menu.
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: MenuAccessGuard },

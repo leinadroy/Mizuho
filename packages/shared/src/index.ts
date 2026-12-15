@@ -8,3 +8,4 @@ export * from './cashier.js';
 export * from './reports.js';
 export * from './dashboard.js';
 export * from './mobile-setup.js';
+export * from './legacy-users.js';

@@ -23,6 +23,13 @@ the database is SQL Server, not MariaDB, and there is no legacy schema to preser
 - API: global `JwtAuthGuard` (everything needs a Bearer token unless `@Public()`) and `MenuAccessGuard`
   (`@Menu('<key>')`: GET = view, other methods = edit). Keys live in `packages/shared/src/menu.ts`; adding a menu
   entry adds it to the access matrix. Role `Admin` (`SUPER_ROLE`) always has full access and can't be renamed/deleted.
+- Login checks the legacy user table first (`modules/auth/legacy-login.ts`, decided 2026-12-16), read only:
+  `mc_mst_users.user_id` + `user_pwd` (plaintext, compared constant-time) or `encrypted_pwd` (MD5 hex, format assumed).
+  Only `LEGACY_WEB_USER_TYPES` (packages/shared) may log in; `user_status='N'` or `failed_attempt >= MAX_FAILED_ATTEMPT`
+  (from `mc_mst_mobile_setup`) are refused. On success the AppUser is created/updated (role = user_type, bcrypt copy of
+  the password). Not a legacy user (e.g. local admin) → AppUser check. Legacy DB unreachable → AppUser bcrypt copy.
+  Nothing is written to the legacy DB (no failed_attempt, webmon_session or MB_TRX_USR_LOG). Legacy users can't change
+  their password in Mizuho.
 - Web: `proxy.ts` sends visitors without the `mizuho_token` cookie to `/login`; pages under `app/(app)/` call
   `getAccess(key)` and render `<Forbidden />` when not allowed. Logout is POST only.
 - `npm --prefix apps/api run db:seed` creates roles Admin/User and the first admin from `SEED_ADMIN_*` in
@@ -50,7 +57,7 @@ SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), da
   APP; a legacy job then sends it to core IFIN. All legacy writes go through `LegacyDbService.update()`, which refuses
   unless `LEGACY_WRITE_ENABLED=true` in `apps/api/.env`. The user chose to keep it `false` (2026-12-15): never turn it on
   or test a real approve without the user saying so. Web: `GET /supervisor/write-status` picks the button mode
-  (off / no-access / on). Never select the password columns of `mc_mst_users` (`user_pwd`, `encrypted_pwd`), with one exception:
+  (off / no-access / on). Never select the password columns of `mc_mst_users` (`user_pwd`, `encrypted_pwd`), with two exceptions: the login check above and
   `apps/api/scripts/import-legacy-users.ts` (`npm --prefix apps/api run db:import-legacy-users [-- --apply]`) copies the
   web users (ADM, ADMHO, AMH, ARH, BRO, CSH, SPU, SPV) into AppUser, one role per legacy type (no menu access). `user_pwd`
   is plaintext and goes straight into bcrypt; users without it (MD5 only) or with status `N` are created inactive.

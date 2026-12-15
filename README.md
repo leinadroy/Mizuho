@@ -185,6 +185,9 @@ menu lain tetap jalan.
   menampilkan pesan "belum diaktifkan" dan tidak ada yang ditulis. Untuk mengaktifkan: ubah ke `true`, restart API, dan beri
   role hak **ubah** pada menu Approve LKH. Approve mengirim hasil LKH ke sistem inti (lewat job di server lama).
 - User Access Manager tidak pernah mengambil kolom password user lama.
+- **Login** memakai user dan password aplikasi lama (`mc_mst_users`, baca saja). Akun Mizuho dibuat/diperbarui otomatis
+  saat login pertama; kalau database lama tidak bisa dihubungi, dipakai salinan password terakhir di Mizuho. Admin lokal
+  Mizuho tetap login lewat tabel Mizuho. Ganti password user aplikasi lama tetap di aplikasi lama.
 - Salin user web aplikasi lama ke login Mizuho: `npm --prefix apps/api run db:import-legacy-users` (uji coba, hanya
   menghitung), lalu tambahkan `-- --apply` untuk menulis. Password lama langsung di-hash bcrypt dan tidak pernah
   ditampilkan. User tanpa password teks dibuat nonaktif (perlu reset). Role baru belum punya akses menu: atur di
