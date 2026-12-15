@@ -31,6 +31,17 @@ interface Row extends LegacyUser {
   md5: string | null;
 }
 
+/** Batas tunggu cek ke database lama saat login; lewat dari ini dipakai salinan password di Mizuho. */
+const LEGACY_LOGIN_TIMEOUT_MS = 5000;
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`tidak ada jawaban dalam ${ms / 1000} detik`)), ms);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+}
+
 const same = (a: string, b: string) => {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
@@ -49,7 +60,7 @@ export class LegacyLogin {
     try {
       // Pengecualian yang disetujui user: kolom password dibaca HANYA di sini untuk dibandingkan, tidak pernah
       // dikembalikan, dicatat, atau disimpan (lihat CLAUDE.md).
-      [rows, maxFailed] = await Promise.all([
+      [rows, maxFailed] = await withTimeout(Promise.all([
         this.db.query<Row>(sql`
           SELECT TOP 1 LTRIM(RTRIM(user_id)) AS userId, NULLIF(LTRIM(RTRIM(coll_name)), '') AS name,
             NULLIF(LTRIM(RTRIM(email_addr)), '') AS email, user_type AS userType, user_status AS status,
@@ -58,7 +69,7 @@ export class LegacyLogin {
         this.db
           .query<{ v: string | null }>(sql`SELECT value1 AS v FROM dbo.mc_mst_mobile_setup WHERE keyname = 'MAX_FAILED_ATTEMPT'`)
           .then(([r]) => Number(r?.v) || 3),
-      ]);
+      ]), LEGACY_LOGIN_TIMEOUT_MS);
     } catch (e) {
       const err = e as { name?: string; code?: string; message?: string };
       this.logger.warn(`Database aplikasi lama tidak bisa dihubungi saat login: ${[err.name, err.code, err.message?.split('\n')[0]].filter(Boolean).join(' / ') || String(e)}`);
@@ -92,7 +103,10 @@ export class LegacyLogin {
    */
   async isLegacyUser(username: string, roleName: string): Promise<boolean> {
     try {
-      const [r] = await this.db.query<{ n: number }>(sql`SELECT COUNT(*) AS n FROM dbo.mc_mst_users WHERE user_id = ${username}`);
+      const [r] = await withTimeout(
+        this.db.query<{ n: number }>(sql`SELECT COUNT(*) AS n FROM dbo.mc_mst_users WHERE user_id = ${username}`),
+        LEGACY_LOGIN_TIMEOUT_MS,
+      );
       return Number(r?.n) > 0;
     } catch {
       return LEGACY_WEB_USER_TYPES.includes(roleName);

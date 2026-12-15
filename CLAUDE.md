@@ -27,7 +27,8 @@ the database is SQL Server, not MariaDB, and there is no legacy schema to preser
   `mc_mst_users.user_id` + `user_pwd` (plaintext, compared constant-time) or `encrypted_pwd` (MD5 hex, format assumed).
   Only `LEGACY_WEB_USER_TYPES` (packages/shared) may log in; `user_status='N'` or `failed_attempt >= MAX_FAILED_ATTEMPT`
   (from `mc_mst_mobile_setup`) are refused. On success the AppUser is created/updated (role = user_type, bcrypt copy of
-  the password). Not a legacy user (e.g. local admin) → AppUser check. Legacy DB unreachable → AppUser bcrypt copy.
+  the password). Not a legacy user (e.g. local admin) → AppUser check. Legacy DB unreachable or slower than 5 s →
+  AppUser bcrypt copy.
   Nothing is written to the legacy DB (no failed_attempt, webmon_session or MB_TRX_USR_LOG). Legacy users can't change
   their password in Mizuho.
 - Web: `proxy.ts` sends visitors without the `mizuho_token` cookie to `/login`; pages under `app/(app)/` call
