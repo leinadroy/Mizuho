@@ -36,10 +36,16 @@ the database is SQL Server, not MariaDB, and there is no legacy schema to preser
 - `npm --prefix apps/api run db:seed` creates roles Admin/User and the first admin from `SEED_ADMIN_*` in
   `apps/api/.env`. Never print or type that password; the user logs in themselves.
 
-## Local database
+## Mizuho database
 
-SQL Server 2014 Express on the laptop (`.\SQLEXPRESS`, TCP 1433, mixed mode), databases `mizuho` and `mizuho_shadow`
-(for `prisma migrate dev`), login `mizuho_app`. Node can't do its old TLS, so the local URL uses `encrypt=false`.
+Since 2026-12-15 (user's request) the Mizuho database `mizuho` lives on the legacy SQL Server 2016 host (same host/port
+as `LEGACY_DATABASE_URL`), as its own database, separate from the legacy one. `DATABASE_URL` uses the legacy login for
+now (it is sysadmin there; a dedicated `mizuho_app` login with rights on `mizuho` only is still to be made by the user/DBA).
+Schema changes there: `prisma migrate deploy`. It is shared: users, role access and the Saklar Approve switches apply to
+everyone using it.
+The laptop's SQL Server 2014 Express (`.\SQLEXPRESS`, TCP 1433, login `mizuho_app`, `encrypt=false` because Node can't do
+its old TLS) keeps the old `mizuho` copy as a backup (its URL is commented in `.env`) and `mizuho_shadow` for
+`prisma migrate dev` (`SHADOW_DATABASE_URL`).
 
 ## Legacy database (Dashboard, Supervisor, Cashier, Report, Administrator and Mobile Setup modules)
 
