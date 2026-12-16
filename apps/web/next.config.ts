@@ -5,6 +5,8 @@ import type { NextConfig } from "next";
 const monorepoRoot = path.resolve(process.cwd(), "../..");
 
 const nextConfig: NextConfig = {
+  // Server mandiri untuk Docker (apps/web/Dockerfile); tidak berpengaruh ke `next dev`.
+  output: "standalone",
   transpilePackages: ["@mizuho/shared"],
   outputFileTracingRoot: monorepoRoot,
   turbopack: {

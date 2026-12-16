@@ -138,6 +138,27 @@ npm run dev:web
 | http://localhost:4000/api/health | Cek API dan koneksi SQL Server |
 | http://localhost:4000/api/docs | Swagger |
 
+## Menjalankan dengan Docker (uji deploy lokal)
+
+Satu image untuk API (`apps/api/Dockerfile`) dan satu untuk web (`apps/web/Dockerfile`, Next.js `output: "standalone"`).
+Keduanya di-build dari akar repo. `docker-compose.yml` menjalankan keduanya:
+
+- API di http://localhost:4100/api (Swagger: `/api/docs`).
+- Web di http://localhost:3101.
+- Port ini berbeda dengan server dev (4000/3001), jadi keduanya bisa jalan bersamaan.
+
+```bash
+docker compose up --build -d   # build lalu jalankan
+docker compose logs -f api     # lihat log
+docker compose down            # hentikan
+```
+
+Env API dibaca dari `apps/api/.env` saat container jalan. Rahasia tidak masuk ke image: `.dockerignore` membuang
+`.env`, `mizuho_main.txt` dan `Docs/`. Web memakai `API_URL=http://api:4000/api`.
+
+Container memakai database yang sama dengan `.env`, termasuk database aplikasi lama (produksi), dan saklar
+`LEGACY_WRITE_ENABLED` yang sama. Untuk server sungguhan, isi env-nya sendiri, dan ubah `WEB_ORIGIN` sesuai alamat web.
+
 ## Script
 
 | Perintah (dari root) | Fungsi |

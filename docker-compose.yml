@@ -1,0 +1,22 @@
+# Uji deploy lokal dengan Docker: docker compose up --build -d → web http://localhost:3101, API http://localhost:4100/api.
+# Port beda dengan server dev (3001/4000). Env API dibaca dari apps/api/.env saat jalan (tidak masuk image);
+# database tetap yang ada di .env (termasuk database lama produksi dan saklar LEGACY_WRITE_ENABLED).
+services:
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    image: mizuho-api:local
+    env_file: apps/api/.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "4000"
+      WEB_ORIGIN: http://localhost:3101
+    ports: ["4100:4000"]
+    restart: unless-stopped
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    image: mizuho-web:local
+    environment:
+      API_URL: http://api:4000/api
+    ports: ["3101:3000"]
+    depends_on: [api]
+    restart: unless-stopped
