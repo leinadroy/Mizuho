@@ -179,10 +179,10 @@ export class AdministratorService {
           COALESCE(NULLIF(h.branch_name, ''), hb.branch_name) AS branchName,
           h.coll_nik AS collNik, h.coll_name AS collName, k.contract_no AS contractNo, ld.cust_name AS custName,
           NULLIF(k.struk_no, '') AS receiptNo, ISNULL(k.received_amt, 0) AS amount,
-          CASE WHEN k.cancel_request = '2' THEN 'APPROVED' WHEN ${hasDate('k.date_reject')} THEN 'REJECTED' ELSE 'REQUESTED' END AS status,
-          NULLIF(k.spv_nik, '') AS spvNik, sp.coll_name AS spvName, NULLIF(k.ADM_NIK, '') AS adminNik,
+          CASE WHEN k.cancel_request = '2' THEN 'APPROVED' WHEN k.cancel_request = '1' THEN 'REQUESTED' WHEN ${hasDate('k.date_reject')} THEN 'REJECTED' ELSE 'REQUESTED' END AS status,
+          NULLIF(k.SPV_NIK, '') AS spvNik, sp.coll_name AS spvName, NULLIF(k.ADM_NIK, '') AS adminNik,
           ${dt('k.date_request')} AS requestedAt, COALESCE(${dt('k.date_approve')}, ${dt('k.date_reject')}) AS decidedAt,
-          COALESCE(NULLIF(k.SPV_comments, ''), NULLIF(k.cancelled_comments, '')) AS comments
+          NULLIF(k.cancelled_comments, '') AS comments
         FROM dbo.vmf_trn_rvcoll_comment k
         LEFT JOIN inoutbnd.vmf_out_lkh_header h ON h.lkh_no = k.ldv_no
         LEFT JOIN dbo.vmf_mst_branch hb ON hb.branch_id = h.branch_id

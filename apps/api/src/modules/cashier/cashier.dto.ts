@@ -1,12 +1,25 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNumber, IsString, Max, MaxLength, Min } from 'class-validator';
-import { ReceiptKeyDto } from '../supervisor/supervisor.dto.js';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsNumber, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
-export class ReconcileDto extends ReceiptKeyDto {
-  @ApiProperty({ description: 'Uang yang diterima kasir (Cash_Amount)' })
-  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Amount harus angka.' }) @Min(0) @Max(999_999_999_999)
-  amount!: number;
+export class ReconcileItemDto {
+  @ApiProperty() @IsString() @MaxLength(50)
+  contractNo!: string;
 
-  @ApiProperty({ description: 'Catatan kasir (Remarks)' }) @IsString() @MaxLength(500)
+  @ApiProperty({ description: 'Jumlah dari kasir (diff_value)' })
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Jumlah harus angka.' }) @Min(0) @Max(2_000_000_000)
+  corrAmount!: number;
+
+  @ApiProperty({ description: 'Catatan (Remarks); wajib bila jumlah beda dengan kwitansi' }) @IsString() @MaxLength(255)
   note!: string;
+}
+
+/** Rekon satu LKH: semua kwitansinya sekaligus. */
+export class ReconcileLkhDto {
+  @ApiProperty() @IsString() @MaxLength(50)
+  lkhNo!: string;
+
+  @ApiProperty({ type: [ReconcileItemDto] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500)
+  @ValidateNested({ each: true }) @Type(() => ReconcileItemDto)
+  items!: ReconcileItemDto[];
 }

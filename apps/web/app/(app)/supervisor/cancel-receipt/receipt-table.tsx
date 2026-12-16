@@ -35,7 +35,8 @@ const baseColumns: ColumnDef<ReceiptRow, unknown>[] = [
   { accessorKey: "comments", header: "Catatan", enableSorting: false },
 ];
 
-const action = (r: ReceiptRow, mode: WriteMode) => ((r.status === "ACTIVE" || r.status === "REJECTED") && r.receiptNo) ? <CancelReceiptButton r={r} mode={mode} /> : null;
+const action = (r: ReceiptRow, mode: WriteMode) =>
+  (r.status === "REQUESTED" || ((r.status === "ACTIVE" || r.status === "REJECTED") && r.canRequest)) ? <CancelReceiptButton r={r} mode={mode} /> : null;
 
 const columnsFor = (mode: WriteMode): ColumnDef<ReceiptRow, unknown>[] => [
   { id: "action", header: "Aksi", enableSorting: false, cell: ({ row }) => action(row.original, mode) },

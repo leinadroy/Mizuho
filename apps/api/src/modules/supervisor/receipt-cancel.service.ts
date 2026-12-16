@@ -2,13 +2,16 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { assertLegacyWrite, LegacyDbService, legacyWriteEnabled, sql } from '../../legacy/legacy-db.service.js';
 
 /**
- * Batal kwitansi di dbo.vmf_trn_rvcoll_comment (aturan disetujui user 2026-12-15, fitur tulis `cancel-receipt`):
- * - SPV mengajukan: kwitansi aktif (cancel_request kosong) dan belum direkonsiliasi kasir → cancel_request='1',
- *   date_request, spv_nik, SPV_comments (date_approve/date_reject dikosongkan, jadi kwitansi yang pernah ditolak bisa
- *   diajukan lagi).
- * - Admin menyetujui → cancel_request='2', date_approve, ADM_NIK (kwitansi tidak lagi dikirim sebagai PAY ke sistem inti).
- * - Admin menolak → cancel_request kosong, date_reject, ADM_NIK.
- * NIK yang dicatat = username Mizuho (user aplikasi lama login dengan user_id = NIK).
+ * Batal kwitansi di dbo.vmf_trn_rvcoll_comment, sama dengan aplikasi lama (RequestCancelReceipt /
+ * ApproveCancelReceipt, lihat Docs/analisa-xpz-aplikasi-lama.md 4.2). Fitur tulis `cancel-receipt`.
+ * - SPV mengajukan: LKH belum close batch (`close_batch` NULL) dan belum APP, kontrak tidak ada di vmf_trn_transfer,
+ *   belum diajukan/dibatalkan → cancel_request='1', SPV_NIK, cancelled_comments (wajib), cancelled_by NULL,
+ *   date_request, lastupdate_by.
+ * - SPV menarik pengajuan (cancel_request='1') → cancel_request NULL, date_reject, SPV_NIK, cancelled_comments.
+ * - Admin menyetujui (cancel_request='1') → '2', ADM_NIK, cancelled_comments (wajib, boleh diubah), cancelled_by NULL,
+ *   date_approve. Admin tidak menolak; yang menarik pengajuan adalah SPV.
+ * Tambahan Mizuho: kwitansi yang sudah direkonsiliasi kasir tidak bisa diajukan.
+ * `SPV_comments` TIDAK disentuh: itu komentar kunjungan yang disyaratkan Approve LKH.
  */
 @Injectable()
 export class ReceiptCancelService {
@@ -21,49 +24,74 @@ export class ReceiptCancelService {
   }
 
   private async receipt(lkhNo: string, contractNo: string) {
-    const [r] = await this.db.query<{ receiptNo: string | null; req: string | null; recon: number }>(sql`
-      SELECT TOP 1 NULLIF(k.struk_no, '') AS receiptNo, ISNULL(k.cancel_request, '') AS req,
+    const [r] = await this.db.query<{
+      receiptNo: string | null; req: string; closeBatch: string | null; appStatus: string | null; transfer: number; recon: number;
+    }>(sql`
+      SELECT TOP 1 NULLIF(k.struk_no, '') AS receiptNo, LTRIM(RTRIM(ISNULL(k.cancel_request, ''))) AS req,
+        h.close_batch AS closeBatch, h.App_Status AS appStatus,
+        (SELECT COUNT(*) FROM dbo.vmf_trn_transfer t WHERE t.ldv_no = k.ldv_no AND t.contracts LIKE '%' + k.contract_no + '%') AS transfer,
         (SELECT COUNT(*) FROM dbo.vmf_trn_reconcile x WHERE x.Lkh_no = k.ldv_no AND x.Agreement_No = k.contract_no) AS recon
-      FROM dbo.vmf_trn_rvcoll_comment k WHERE k.ldv_no = ${lkhNo} AND k.contract_no = ${contractNo}`);
-    if (!r?.receiptNo) throw new NotFoundException(`Kwitansi LKH ${lkhNo} / kontrak ${contractNo} tidak ditemukan.`);
-    return r;
+      FROM dbo.vmf_trn_rvcoll_comment k
+      LEFT JOIN inoutbnd.vmf_in_lkh_header h ON h.lkh_no = k.ldv_no
+      WHERE k.ldv_no = ${lkhNo} AND k.contract_no = ${contractNo}`);
+    if (!r) throw new NotFoundException(`Kwitansi LKH ${lkhNo} / kontrak ${contractNo} tidak ditemukan.`);
+    return { ...r, label: r.receiptNo ?? contractNo };
   }
 
-  async request(lkhNo: string, contractNo: string, comment: string, username: string) {
+  async request(lkhNo: string, contractNo: string, note: string, username: string) {
     assertLegacyWrite('cancel-receipt');
     const r = await this.receipt(lkhNo, contractNo);
-    if (r.req === '2') throw new ConflictException(`Kwitansi ${r.receiptNo} sudah dibatalkan.`);
-    if (r.req) throw new ConflictException(`Kwitansi ${r.receiptNo} sudah diajukan batal, menunggu persetujuan admin.`);
-    if (r.recon) throw new ConflictException(`Kwitansi ${r.receiptNo} sudah direkonsiliasi kasir, tidak bisa dibatalkan.`);
+    if (r.req === '2') throw new ConflictException(`Kwitansi ${r.label} sudah dibatalkan.`);
+    if (r.req === '1') throw new ConflictException(`Kwitansi ${r.label} sudah diajukan batal, menunggu persetujuan admin.`);
+    if (r.appStatus === 'APP') throw new ConflictException(`LKH ${lkhNo} sudah di-approve; kwitansinya tidak bisa diajukan batal.`);
+    if (r.closeBatch != null) throw new ConflictException(`LKH ${lkhNo} sudah close batch; kwitansinya tidak bisa diajukan batal.`);
+    if (r.transfer) throw new ConflictException(`Kontrak ${contractNo} sudah masuk transfer setoran; tidak bisa diajukan batal.`);
+    if (r.recon) throw new ConflictException(`Kwitansi ${r.label} sudah direkonsiliasi kasir; tidak bisa diajukan batal.`);
     const by = username.slice(0, 20);
     const [n] = await this.db.update('cancel-receipt', sql`
-      UPDATE dbo.vmf_trn_rvcoll_comment
-      SET cancel_request = '1', date_request = GETDATE(), date_approve = NULL, date_reject = NULL,
-        spv_nik = ${by}, SPV_comments = ${comment}, ADM_NIK = NULL, lastupdate_by = ${by}, lastupdate_timestamp = GETDATE()
-      WHERE ldv_no = ${lkhNo} AND contract_no = ${contractNo} AND ISNULL(cancel_request, '') = ''
-        AND NOT EXISTS (SELECT 1 FROM dbo.vmf_trn_reconcile x WHERE x.Lkh_no = ${lkhNo} AND x.Agreement_No = ${contractNo})`);
-    if (!n) throw new ConflictException(`Kwitansi ${r.receiptNo} tidak bisa diajukan batal (statusnya baru saja berubah).`);
-    this.logger.log(`Batal kwitansi ${r.receiptNo} (${lkhNo} / ${contractNo}) diajukan oleh ${username}`);
+      UPDATE k
+      SET cancel_request = '1', SPV_NIK = ${by}, cancelled_comments = ${note}, cancelled_by = NULL,
+        date_request = GETDATE(), lastupdate_by = ${by}
+      FROM dbo.vmf_trn_rvcoll_comment k
+      WHERE k.ldv_no = ${lkhNo} AND k.contract_no = ${contractNo} AND ISNULL(k.cancel_request, '') NOT IN ('1', '2')
+        AND EXISTS (SELECT 1 FROM inoutbnd.vmf_in_lkh_header h WHERE h.lkh_no = k.ldv_no AND h.close_batch IS NULL AND ISNULL(h.App_Status, '') <> 'APP')
+        AND NOT EXISTS (SELECT 1 FROM dbo.vmf_trn_transfer t WHERE t.ldv_no = k.ldv_no AND t.contracts LIKE '%' + k.contract_no + '%')
+        AND NOT EXISTS (SELECT 1 FROM dbo.vmf_trn_reconcile x WHERE x.Lkh_no = k.ldv_no AND x.Agreement_No = k.contract_no)`);
+    if (!n) throw new ConflictException(`Kwitansi ${r.label} tidak bisa diajukan batal (statusnya baru saja berubah).`);
+    this.logger.log(`Batal kwitansi ${r.label} (${lkhNo} / ${contractNo}) diajukan oleh ${username}`);
     return { status: 'REQUESTED' as const };
   }
 
-  async decide(lkhNo: string, contractNo: string, approve: boolean, comment: string, username: string) {
+  /** SPV menarik pengajuannya sendiri (di aplikasi lama: centang "batal" di Request Cancel). */
+  async withdraw(lkhNo: string, contractNo: string, note: string, username: string) {
     assertLegacyWrite('cancel-receipt');
     const r = await this.receipt(lkhNo, contractNo);
-    if (r.req !== '1') throw new ConflictException(`Kwitansi ${r.receiptNo} tidak sedang diajukan batal.`);
-    if (!approve && !comment) throw new BadRequestException('Alasan penolakan wajib diisi.');
+    if (r.req !== '1') throw new ConflictException(`Kwitansi ${r.label} tidak sedang diajukan batal.`);
     const by = username.slice(0, 20);
-    const [n] = await this.db.update('cancel-receipt', approve
-      ? sql`UPDATE dbo.vmf_trn_rvcoll_comment
-          SET cancel_request = '2', date_approve = GETDATE(), ADM_NIK = ${by}, cancelled_comments = ${comment.slice(0, 255)},
-            lastupdate_by = ${by}, lastupdate_timestamp = GETDATE()
-          WHERE ldv_no = ${lkhNo} AND contract_no = ${contractNo} AND cancel_request = '1'`
-      : sql`UPDATE dbo.vmf_trn_rvcoll_comment
-          SET cancel_request = '', date_reject = GETDATE(), ADM_NIK = ${by}, cancelled_comments = ${comment.slice(0, 255)},
-            lastupdate_by = ${by}, lastupdate_timestamp = GETDATE()
-          WHERE ldv_no = ${lkhNo} AND contract_no = ${contractNo} AND cancel_request = '1'`);
-    if (!n) throw new ConflictException(`Kwitansi ${r.receiptNo}: statusnya baru saja berubah.`);
-    this.logger.log(`Batal kwitansi ${r.receiptNo} (${lkhNo} / ${contractNo}) ${approve ? 'disetujui' : 'ditolak'} oleh ${username}`);
-    return { status: approve ? 'APPROVED' as const : 'REJECTED' as const };
+    const [n] = await this.db.update('cancel-receipt', sql`
+      UPDATE dbo.vmf_trn_rvcoll_comment
+      SET cancel_request = NULL, date_reject = GETDATE(), SPV_NIK = ${by}, cancelled_comments = ${note}, cancelled_by = NULL,
+        lastupdate_by = ${by}
+      WHERE ldv_no = ${lkhNo} AND contract_no = ${contractNo} AND cancel_request = '1'`);
+    if (!n) throw new ConflictException(`Kwitansi ${r.label}: statusnya baru saja berubah.`);
+    this.logger.log(`Pengajuan batal ${r.label} (${lkhNo} / ${contractNo}) ditarik oleh ${username}`);
+    return { status: 'WITHDRAWN' as const };
+  }
+
+  /** Admin menyetujui pengajuan batal. */
+  async approve(lkhNo: string, contractNo: string, note: string, username: string) {
+    assertLegacyWrite('cancel-receipt');
+    const r = await this.receipt(lkhNo, contractNo);
+    if (r.req !== '1') throw new ConflictException(`Kwitansi ${r.label} tidak sedang diajukan batal.`);
+    if (!note) throw new BadRequestException('Catatan wajib diisi.');
+    const by = username.slice(0, 20);
+    const [n] = await this.db.update('cancel-receipt', sql`
+      UPDATE dbo.vmf_trn_rvcoll_comment
+      SET cancel_request = '2', ADM_NIK = ${by}, cancelled_comments = ${note}, cancelled_by = NULL,
+        date_approve = GETDATE(), lastupdate_by = ${by}
+      WHERE ldv_no = ${lkhNo} AND contract_no = ${contractNo} AND cancel_request = '1'`);
+    if (!n) throw new ConflictException(`Kwitansi ${r.label}: statusnya baru saja berubah.`);
+    this.logger.log(`Batal kwitansi ${r.label} (${lkhNo} / ${contractNo}) disetujui oleh ${username}`);
+    return { status: 'APPROVED' as const };
   }
 }

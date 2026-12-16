@@ -80,7 +80,7 @@ export type CancelStatus = (typeof CANCEL_STATUSES)[number];
 export const CANCEL_STATUS_LABEL: Record<CancelStatus, string> = {
   REQUESTED: 'Menunggu approval',
   APPROVED: 'Disetujui (batal)',
-  REJECTED: 'Ditolak',
+  REJECTED: 'Ditarik SPV',
 };
 
 /** Pengajuan batal kwitansi (diajukan supervisor, disetujui administrator). */

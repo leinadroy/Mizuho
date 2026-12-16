@@ -30,3 +30,7 @@ mizuho_main.txt
 # Catatan internal aplikasi lama (host, nama cabang, struktur DB) — repo publik
 Docs/modul-aplikasi-lama.md
 Docs/struktur-database-lama.md
+# Ekspor GeneXus aplikasi lama + hasil bongkarnya (kode internal, jangan masuk repo publik)
+Docs/*.xpz
+Docs/xpz-source/
+Docs/analisa-xpz-aplikasi-lama.md

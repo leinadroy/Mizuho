@@ -1,12 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { ReconcileLkh } from "@mizuho/shared";
 import { apiFetch, runAction } from "@/lib/api";
 
-/** Rekon satu kwitansi (fitur tulis `reconcile`). */
-export async function reconcileReceipt(lkhNo: string, contractNo: string, amount: number, note: string) {
+/** Kwitansi satu LKH + sesi kasir user untuk dialog rekon. */
+export async function loadReconcileLkh(lkhNo: string) {
+  return runAction(() => apiFetch<ReconcileLkh>(`/cashier/reconcile/lkh/${encodeURIComponent(lkhNo)}`));
+}
+
+/** Rekon satu LKH sekaligus (fitur tulis `reconcile`). */
+export async function reconcileLkh(lkhNo: string, items: { contractNo: string; corrAmount: number; note: string }[]) {
   const res = await runAction(() =>
-    apiFetch<{ cashierNo: string; difference: number }>("/cashier/reconcile", { method: "POST", json: { lkhNo, contractNo, amount, note } }));
+    apiFetch<{ cashierNo: string; receipts: number }>("/cashier/reconcile", { method: "POST", json: { lkhNo, items } }));
   if (res.ok) revalidatePath("/cashier/reconcile");
   return res;
 }

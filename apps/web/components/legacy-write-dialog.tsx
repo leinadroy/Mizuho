@@ -15,12 +15,12 @@ type Mode = "off" | "no-access" | "on";
  * role hanya boleh melihat; `on`: isi form (children), lalu `onSubmit`.
  */
 export function LegacyWriteDialog({
-  mode, menu, trigger, title, description, warning, submitLabel, canSubmit = true, onOpen, onSubmit, success, variant = "outline", destructive,
+  mode, menu, trigger, title, description, warning, submitLabel, canSubmit = true, onOpen, onSubmit, success, variant = "outline", destructive, wide,
   children,
 }: {
   mode: Mode; menu: string; trigger: React.ReactNode; title: string; description?: React.ReactNode; warning?: string;
   submitLabel: string; canSubmit?: boolean; onOpen?: () => void; onSubmit: () => Promise<ActionResult<unknown>>; success: string;
-  variant?: "outline" | "default" | "destructive"; destructive?: boolean; children?: React.ReactNode;
+  variant?: "outline" | "default" | "destructive"; destructive?: boolean; wide?: boolean; children?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
@@ -38,7 +38,7 @@ export function LegacyWriteDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) onOpen?.(); }}>
       <DialogTrigger render={<Button size="sm" variant={variant} />}>{trigger}</DialogTrigger>
-      <DialogContent>
+      <DialogContent className={wide && !info ? "sm:max-w-3xl" : undefined}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {info ? <Info className="size-5 text-primary" /> : <TriangleAlert className="size-5 text-amber-600" />}

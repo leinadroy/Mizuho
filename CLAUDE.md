@@ -54,6 +54,10 @@ its old TLS) keeps the old `mizuho` copy as a backup (its URL is commented in `.
   `page()` wraps a SELECT with COUNT + OFFSET/FETCH and whitelisted sort aliases. Never migrate it; never write except through `update()`.
 - Tables live in schemas `dbo`, `inoutbnd` (`vmf_out_*` from core, `vmf_in_*` from phones), `mjp`; no foreign keys.
   Notes: `Docs/struktur-database-lama.md`, `Docs/modul-aplikasi-lama.md` (both kept out of git: internal details).
+  The legacy GeneXus 18 source is in `Docs/verenamobcollu11.xpz`; its business code is extracted to `Docs/xpz-source/`
+  and analysed in `Docs/analisa-xpz-aplikasi-lama.md` (all git-ignored). That analysis is the reference for legacy
+  rules; check it before building or changing any legacy write. Approve/cancel/reconcile below were rewritten to it on
+  2026-12-16 (user: no DELETE, so no per-contract un-tick in Approve LKH and no CC/SKT reject).
 - Return dates as text with the `dt()`/`d()` helpers (they also blank GeneXus' empty date 1753-01-01; test with
   `hasDate()`), so they are not shifted by time zones; web formats them with `fmtLocal`/`fmtDate`. Columns without indexes (e.g. `ldv_no` in `mc_trn_photo`, `vmf_trn_rvcoll_comment`) are only
   queried for the rows of the current page.
@@ -68,21 +72,23 @@ its old TLS) keeps the old `mizuho` copy as a backup (its URL is commented in `.
   re-read from the DB right before every write. Default locked; never open one (or test a real approve) unless the user
   says so.
   Web: `lib/write-mode.ts` (`writeMode(statusPath, canEdit)` → off / no-access / on) + `components/legacy-write-dialog.tsx`.
-  - Approve CC / SKT: `POST /supervisor/cc/approve` {ccId, contractNo} and `POST /supervisor/skt/approve`
-    {sktNo, collateralNo} set Val_Status='VAL', Data_Status='HOLD' (+lastupdate_by/timestamp) on
-    `inoutbnd.vmf_in_cc_detail` / `vmf_in_skt_collateral`, like Approve LKH; VMF_INBOUND_CC / VMF_INBOUND_COLLATERAL then
-    send them to core. SKT only when NEED APPROVAL. Status via `GET /supervisor/{cc,skt}/write-status`.
-  - Cancel Kwitansi (`modules/supervisor/receipt-cancel.service.ts`), key = LKH + contract in `vmf_trn_rvcoll_comment`:
-    SPV `POST /supervisor/receipts/cancel` (active, not reconciled) → cancel_request='1', date_request, spv_nik,
-    SPV_comments, date_approve/date_reject cleared. Admin `POST /administrator/cancel-requests/decide`: approve →
-    cancel_request='2', date_approve, ADM_NIK (receipt no longer PAY in VMF_INBOUND_LKH); reject (comment required) →
-    cancel_request='', date_reject, ADM_NIK. Comments of the admin go to cancelled_comments.
-  - Reconcile (`POST /cashier/reconcile` {lkhNo, contractNo, amount, note}): INSERT `vmf_trn_reconcile` with Cashier_No =
-    the OPEN core cashier session (`vmf_out_cashier`, cashier_no starts with the LKH branch; the user's own first),
-    Value_Date/created_date now, col_nik = LKH collector, Cash_Amount = amount, diff_value = receipt amount (int),
-    Receipt_No, Remarks = note, Parameter='Reconcile', Data_Status='HOLD', created_by = username. Refused for cancelled /
-    cancel-requested / already reconciled receipts. VMF_INBOUND_PAYMENT sends it once the LKH is App_Status='APP' and
-    adds "selisih dan perlu reversal" when Cash_Amount <> diff_value.
+  - Approve CC (`POST /supervisor/cc/approve` {ccId, contractNo}, as legacy ApproveCCDetail): row not VAL/APPROVED →
+    doc_status='APPROVED' + lastupdate_*; when every contract of that cc_id in `dbo.cc_list_v` is APPROVED, all get
+    Val_Status='VAL', Data_Status='HOLD' (VMF_INBOUND_CC sends them). Approve SKT (`POST /supervisor/skt/approve`
+    {sktNo, collateralNo}, NEED APPROVAL only): collateral VAL/HOLD and header `vmf_in_skt_header` VAL/HOLD with
+    fee_status 'FAILED' (repo_status FAILED) or 'ALLOCATION'. Status via `GET /supervisor/{cc,skt}/write-status`.
+  - Cancel Kwitansi (`modules/supervisor/receipt-cancel.service.ts`), key = LKH + contract in `vmf_trn_rvcoll_comment`.
+    The note always goes to `cancelled_comments`; never touch `SPV_comments` (visit comment required by Approve LKH).
+    SPV `POST /supervisor/receipts/cancel` (LKH close_batch NULL and not APP, contract not in `vmf_trn_transfer`, not
+    reconciled) → cancel_request='1', SPV_NIK, cancelled_by NULL, date_request, lastupdate_by. SPV
+    `POST …/cancel/withdraw` (pending only) → cancel_request NULL, date_reject. Admin `POST /administrator/cancel-requests/approve`
+    (note required) → '2', ADM_NIK, date_approve. Admins don't reject (as in the legacy app).
+  - Reconcile, one LKH at a time (`GET /cashier/reconcile/lkh/:lkhNo`, `POST /cashier/reconcile` {lkhNo, items:
+    [{contractNo, corrAmount, note}]} covering every receipt of the LKH with received_amt > 0 and no cancel request):
+    cashier session = `vmf_out_cashier` with empl_nik = the user, OPEN, opened today. Per receipt INSERT
+    `vmf_trn_reconcile`: Cash_Amount = receipt amount, diff_value = cashier's amount (int), Remarks = note (required
+    when they differ), IS_OBLIGATION/IS_BYTG '1' when receipt > ambc, Data_Status 'HOLD', Parameter 'Reconcile'; then
+    `vmf_in_lkh_header.Flag_Recon = 1`; one transaction. VMF_INBOUND_PAYMENT sends it once the LKH is APP.
   - Mobile Setup: `PUT /mobile-setup/:key` {value1, value2, value3} (edit right on `mobile-setup`), checked per kind
     (`checkSettingValue`), sets lastupdate_timestamp; secret keys can't be changed; no new keys.
   - User Access Manager (`modules/administrator/legacy-users.service.ts`): `POST /administrator/users` adds a user for an
@@ -90,9 +96,10 @@ its old TLS) keeps the old `mizuho` copy as a backup (its URL is commented in `.
     DEFAULT_PASSWORD copied inside the INSERT so Mizuho never reads it); `PUT /administrator/users/:userId` edits name,
     email, branch, phone, jabatan, role, supervisor (SPV/ARH, or the one already on record), status;
     `POST …/reset-failed` sets failed_attempt = 0. Email "-" is accepted (96 legacy users use it).
-  - Approve LKH: `POST /supervisor/lkh/:lkhNo/approve` (edit right on `approve-lkh`) sets App_Status='APP',
-    Data_Status='HOLD', lastupdate_by = Mizuho username (20 chars), lastupdate_timestamp, only for close_batch='Y' and
-    not yet APP; a legacy job then sends it to core IFIN. Locked by default (Saklar Approve); never open it or test a
+  - Approve LKH: `POST /supervisor/lkh/:lkhNo/approve` (edit right on `approve-lkh`), all contracts as if ticked:
+    needs close_batch='Y', not APP, (Flag_Recon=1 OR all AC=0 OR no pending cancel request, legacy logic as is) and
+    SPV_comments ≥ WEBMON_SPV_COMMENT_MIN_CHAR (default 40) on every receipt row; sets App_Status='APP',
+    Data_Status='HOLD', lastupdate_* and SP rows (`vmf_in_sp_detail`) VAL/HOLD; a legacy job then sends it to core IFIN. Locked by default (Saklar Approve); never open it or test a
     real approve without the user saying so. Web: `GET /supervisor/write-status` picks the button mode (off / no-access / on).
   - Edit Collectors ARH: `GET /administrator/arh/:nik/collectors` lists only the CRCs now under that ARH;
     `PUT /administrator/arh/:nik/collectors` (edit right on `arh`) takes the NIKs that stay. Removed ones get

@@ -5,7 +5,7 @@ import { CurrentUser, Menu } from '../../common/decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { SupervisorQueryDto } from '../supervisor/supervisor.dto.js';
 import { AdministratorService } from './administrator.service.js';
-import { ArhCollectorsDto, ArhProfileDto, CancelDecisionDto, EmployeeSearchDto, LegacyUserCreateDto, LegacyUserUpdateDto } from './administrator.dto.js';
+import { ArhCollectorsDto, ArhProfileDto, CancelApproveDto, EmployeeSearchDto, LegacyUserCreateDto, LegacyUserUpdateDto } from './administrator.dto.js';
 import { ReceiptCancelService } from '../supervisor/receipt-cancel.service.js';
 import { LegacyUsersService } from './legacy-users.service.js';
 
@@ -135,11 +135,11 @@ export class AdministratorController {
     return this.cancel.writeStatus();
   }
 
-  /** Setujui / tolak pengajuan batal kwitansi (hak ubah menu Cancel Approve, fitur `cancel-receipt`). */
-  @Post('cancel-requests/decide')
+  /** Setujui pengajuan batal kwitansi (hak ubah menu Cancel Approve, fitur `cancel-receipt`). Tidak ada tolak: SPV menarik sendiri. */
+  @Post('cancel-requests/approve')
   @HttpCode(200)
   @Menu('cancel-approve')
-  decideCancel(@Body() body: CancelDecisionDto, @CurrentUser() user: AuthUser) {
-    return this.cancel.decide(body.lkhNo, body.contractNo, body.approve, body.comment, user.username);
+  approveCancel(@Body() body: CancelApproveDto, @CurrentUser() user: AuthUser) {
+    return this.cancel.approve(body.lkhNo, body.contractNo, body.comment, user.username);
   }
 }

@@ -89,7 +89,7 @@ export class ReceiptKeyDto {
 }
 
 export class CancelRequestDto extends ReceiptKeyDto {
-  @ApiProperty({ description: 'Alasan batal (SPV_comments)' }) @IsString() @MaxLength(500)
-  @Matches(/\S/, { message: 'Alasan batal wajib diisi.' })
+  @ApiProperty({ description: 'Catatan batal (cancelled_comments)' }) @IsString() @MaxLength(255)
+  @Matches(/\S/, { message: 'Catatan wajib diisi.' })
   comment!: string;
 }

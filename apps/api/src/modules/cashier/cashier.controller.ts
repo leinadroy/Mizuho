@@ -1,8 +1,8 @@
-import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Menu } from '../../common/decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
-import { ReconcileDto } from './cashier.dto.js';
+import { ReconcileLkhDto } from './cashier.dto.js';
 import { SupervisorQueryDto } from '../supervisor/supervisor.dto.js';
 import { CashierService } from './cashier.service.js';
 
@@ -26,11 +26,18 @@ export class CashierController {
     return this.service.writeStatus();
   }
 
-  /** Rekon satu kwitansi (hak ubah menu Reconcile, fitur `reconcile`). */
+  /** Kwitansi satu LKH untuk rekon + sesi kasir user yang OPEN hari ini. */
+  @Get('reconcile/lkh/:lkhNo')
+  @Menu('cashier-reconcile')
+  reconcileLkh(@Param('lkhNo') lkhNo: string, @CurrentUser() user: AuthUser) {
+    return this.service.reconcileLkh(lkhNo, user.username);
+  }
+
+  /** Rekon satu LKH sekaligus (hak ubah menu Reconcile, fitur `reconcile`). */
   @Post('reconcile')
   @HttpCode(200)
   @Menu('cashier-reconcile')
-  reconcileOne(@Body() body: ReconcileDto, @CurrentUser() user: AuthUser) {
-    return this.service.reconcileOne(body.lkhNo, body.contractNo, body.amount, body.note.trim(), user.username);
+  reconcileLkhSave(@Body() body: ReconcileLkhDto, @CurrentUser() user: AuthUser) {
+    return this.service.reconcileLkhSave(body.lkhNo, body.items, user.username);
   }
 }

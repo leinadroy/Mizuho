@@ -131,4 +131,12 @@ export class SupervisorController {
   requestCancel(@Body() body: CancelRequestDto, @CurrentUser() user: AuthUser) {
     return this.cancel.request(body.lkhNo, body.contractNo, body.comment.trim(), user.username);
   }
+
+  /** Tarik pengajuan batal yang masih menunggu admin (seperti centang "batal" di aplikasi lama). */
+  @Post('receipts/cancel/withdraw')
+  @HttpCode(200)
+  @Menu('cancel-receipt')
+  withdrawCancel(@Body() body: CancelRequestDto, @CurrentUser() user: AuthUser) {
+    return this.cancel.withdraw(body.lkhNo, body.contractNo, body.comment.trim(), user.username);
+  }
 }

@@ -162,7 +162,7 @@ export const RECEIPT_STATUS_LABEL: Record<ReceiptStatus, string> = {
   ACTIVE: 'Aktif',
   REQUESTED: 'Diajukan batal',
   CANCELLED: 'Dibatalkan',
-  REJECTED: 'Ditolak',
+  REJECTED: 'Pengajuan ditarik',
 };
 
 export interface ReceiptRow {
@@ -179,5 +179,8 @@ export interface ReceiptRow {
   paidAt: string | null;
   status: ReceiptStatus;
   cancelledBy: string | null;
+  /** Catatan batal (cancelled_comments). */
   comments: string | null;
+  /** Boleh diajukan batal: LKH belum close batch / APP, bukan transfer, belum direkon. */
+  canRequest: boolean;
 }

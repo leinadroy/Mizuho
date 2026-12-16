@@ -75,11 +75,8 @@ export class EmployeeSearchDto {
   search?: string;
 }
 
-/** Keputusan admin atas pengajuan batal kwitansi; alasan wajib bila ditolak (dicek di service). */
-export class CancelDecisionDto extends ReceiptKeyDto {
-  @ApiProperty({ description: 'true = setujui batal, false = tolak' }) @IsBoolean()
-  approve!: boolean;
-
-  @ApiProperty() @Transform(trim) @IsString() @MaxLength(255)
+/** Admin menyetujui pengajuan batal kwitansi; catatan (cancelled_comments) wajib. */
+export class CancelApproveDto extends ReceiptKeyDto {
+  @ApiProperty({ description: 'Catatan batal (cancelled_comments)' }) @Transform(trim) @IsString() @IsNotEmpty({ message: 'Catatan wajib diisi.' }) @MaxLength(255)
   comment!: string;
 }

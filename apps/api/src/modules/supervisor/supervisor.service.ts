@@ -144,64 +144,103 @@ export class SupervisorService {
   }
 
   /**
-   * Approve LKH, persis seperti aplikasi lama: App_Status='APP', Data_Status='HOLD' (lalu job di server lama
-   * mengirimnya ke sistem inti dan mengubahnya jadi POST), lastupdate_by = username Mizuho (maks. 20 karakter).
-   * Hanya LKH yang sudah close batch dan belum di-approve. Terkunci saklar LEGACY_WRITE_ENABLED.
+   * Approve LKH seperti aplikasi lama (ApproveLKH, Docs/analisa-xpz-aplikasi-lama.md 4.1), dengan semua kontrak
+   * dianggap dicentang (keputusan user 2026-12-16: tanpa DELETE, jadi tidak ada pembatalan kontrak dari sini).
+   * Syarat: belum APP; close_batch = 'Y'; (Flag_Recon = 1 ATAU semua AC = 0 ATAU tidak ada pengajuan batal yang
+   * menunggu — logika asli apa adanya); setiap kwitansi/komentar LKH punya SPV_comments minimal
+   * WEBMON_SPV_COMMENT_MIN_CHAR (default 40) karakter.
+   * Tulis (satu transaksi): header App_Status='APP', Data_Status='HOLD', lastupdate_*; SP (vmf_in_sp_detail) LKH ini
+   * Val_Status='VAL', Data_Status='HOLD'.
    */
   async approveLkh(lkhNo: string, username: string) {
     assertLegacyWrite('approve-lkh');
-    const [h] = await this.db.query<{ closeBatch: string | null; appStatus: string | null }>(
-      sql`SELECT close_batch AS closeBatch, App_Status AS appStatus FROM inoutbnd.vmf_in_lkh_header WHERE lkh_no = ${lkhNo}`,
+    const [h] = await this.db.query<{ closeBatch: string | null; appStatus: string | null; flagRecon: number | null }>(
+      sql`SELECT close_batch AS closeBatch, App_Status AS appStatus, Flag_Recon AS flagRecon FROM inoutbnd.vmf_in_lkh_header WHERE lkh_no = ${lkhNo}`,
     );
     if (!h) throw new NotFoundException(`LKH ${lkhNo} belum dikirim dari HP kolektor.`);
     if (h.appStatus === 'APP') throw new ConflictException(`LKH ${lkhNo} sudah di-approve.`);
-    if (h.closeBatch !== 'Y') throw new ConflictException(`LKH ${lkhNo} belum close batch, belum bisa di-approve.`);
-    const [n] = await this.db.update('approve-lkh', sql`
-      UPDATE inoutbnd.vmf_in_lkh_header
-      SET App_Status = 'APP', Data_Status = 'HOLD', lastupdate_by = ${username.slice(0, 20)}, lastupdate_timestamp = GETDATE()
-      WHERE lkh_no = ${lkhNo} AND close_batch = 'Y' AND (App_Status IS NULL OR App_Status <> 'APP')`);
+    if (h.closeBatch !== 'Y') throw new ConflictException(`LKH ${lkhNo} belum close batch di aplikasi mobile.`);
+    // Baris seperti grid ApproveLKH: kwitansi/komentar per kontrak LKH (outbound), AC dari inbound bila ada.
+    const items = await this.db.query<{ contractNo: string; ac: number | null; cancel: string; inbound: number; spvLen: number }>(sql`
+      SELECT k.contract_no AS contractNo, COALESCE(i.intr_ac, o.intr_ac) AS ac, LTRIM(RTRIM(ISNULL(k.cancel_request, ''))) AS cancel,
+        CASE WHEN i.contract_no IS NULL THEN 0 ELSE 1 END AS inbound, LEN(LTRIM(RTRIM(ISNULL(k.SPV_comments, '')))) AS spvLen
+      FROM inoutbnd.vmf_out_lkh_detail o
+      JOIN dbo.vmf_trn_rvcoll_comment k ON k.ldv_no = o.lkh_no AND k.contract_no = o.contract_no
+      LEFT JOIN inoutbnd.vmf_in_lkh_detail i ON i.lkp_no = o.lkh_no AND i.contract_no = o.contract_no
+      WHERE o.lkh_no = ${lkhNo}`);
+    const [{ minChar }] = await this.db.query<{ minChar: string | null }>(sql`
+      SELECT (SELECT TOP 1 value1 FROM dbo.mc_mst_mobile_setup WHERE keyname = 'WEBMON_SPV_COMMENT_MIN_CHAR') AS minChar`);
+    const min = Number(minChar?.trim() || 40) || 40;
+    const short = items.filter((i) => i.spvLen < min).map((i) => i.contractNo);
+    if (short.length) {
+      throw new ConflictException(`Komentar Supervisor harus minimal ${min} karakter untuk kontrak: ${short.join(', ')}.`);
+    }
+    const allZero = items.every((i) => Number(i.ac ?? 0) <= 0);
+    const noPendingCancel = !items.some((i) => i.cancel !== '' && i.cancel !== '2' && i.inbound);
+    if (!(h.flagRecon === 1 || allZero || noPendingCancel)) {
+      throw new ConflictException(`LKH ${lkhNo} belum bisa di-approve: belum direkonsiliasi kasir, ada pembayaran, dan masih ada pengajuan batal yang menunggu.`);
+    }
+    const [n] = await this.db.update('approve-lkh',
+      sql`UPDATE inoutbnd.vmf_in_lkh_header
+        SET App_Status = 'APP', Data_Status = 'HOLD', lastupdate_by = ${username.slice(0, 20)}, lastupdate_timestamp = GETDATE()
+        WHERE lkh_no = ${lkhNo} AND close_batch = 'Y' AND ISNULL(App_Status, '') <> 'APP'`,
+      sql`UPDATE sp SET Val_Status = 'VAL', Data_Status = 'HOLD'
+        FROM inoutbnd.vmf_in_sp_detail sp
+        WHERE sp.lkh_no = ${lkhNo} AND EXISTS (SELECT 1 FROM inoutbnd.vmf_out_lkh_detail o JOIN dbo.vmf_trn_rvcoll_comment k
+          ON k.ldv_no = o.lkh_no AND k.contract_no = o.contract_no WHERE o.lkh_no = ${lkhNo} AND o.contract_no = sp.contract_no)`);
     if (n !== 1) throw new ConflictException(`LKH ${lkhNo} tidak bisa di-approve (statusnya baru saja berubah).`);
     this.logger.log(`LKH ${lkhNo} di-approve oleh ${username}`);
     return { lkhNo, status: 'APPROVED' as const };
   }
 
   /**
-   * Approve CC (sama seperti aplikasi lama): baris inoutbnd.vmf_in_cc_detail yang sudah dikirim HP dan belum VAL diberi
-   * Val_Status='VAL', Data_Status='HOLD'; job VMF_INBOUND_CC lalu mengirimnya ke sistem inti dan menandai POST.
+   * Approve CC seperti ApproveCCDetail aplikasi lama (analisa 4.4): baris vmf_in_cc_detail (cc_no + kontrak) yang
+   * sudah dikirim HP, belum VAL dan belum APPROVED → doc_status='APPROVED' + lastupdate_*. Bila semua kontrak CC itu
+   * (dbo.cc_list_v, cc_id) sudah APPROVED, semuanya diberi Val_Status='VAL', Data_Status='HOLD'; job VMF_INBOUND_CC
+   * lalu mengirimnya ke sistem inti. Reject (DELETE) tidak dibuat.
    */
   async approveCc(ccId: string, contractNo: string, username: string) {
     assertLegacyWrite('approve-cc');
-    const [r] = await this.db.query<{ val: string | null }>(sql`
-      SELECT TOP 1 Val_Status AS val FROM inoutbnd.vmf_in_cc_detail WHERE cc_no = ${ccId} AND contract_no = ${contractNo}`);
+    const [r] = await this.db.query<{ val: string | null; doc: string | null }>(sql`
+      SELECT TOP 1 Val_Status AS val, doc_status AS doc FROM inoutbnd.vmf_in_cc_detail WHERE cc_no = ${ccId} AND contract_no = ${contractNo}`);
     if (!r) throw new NotFoundException(`CC ${ccId} / ${contractNo} belum dikirim dari HP kolektor.`);
-    if (r.val === 'VAL') throw new ConflictException(`CC ${ccId} / ${contractNo} sudah di-approve.`);
-    const [n] = await this.db.update('approve-cc', sql`
-      UPDATE inoutbnd.vmf_in_cc_detail
-      SET Val_Status = 'VAL', Data_Status = 'HOLD', lastupdate_by = ${username.slice(0, 20)}, lastupdate_timestamp = GETDATE()
-      WHERE cc_no = ${ccId} AND contract_no = ${contractNo} AND ISNULL(Val_Status, '') <> 'VAL'`);
+    if (r.val === 'VAL' || r.doc === 'APPROVED') throw new ConflictException(`CC ${ccId} / ${contractNo} sudah di-approve.`);
+    const [n, validated] = await this.db.update('approve-cc',
+      sql`UPDATE inoutbnd.vmf_in_cc_detail
+        SET doc_status = 'APPROVED', lastupdate_by = ${username.slice(0, 20)}, lastupdate_timestamp = GETDATE()
+        WHERE cc_no = ${ccId} AND contract_no = ${contractNo} AND ISNULL(Val_Status, '') <> 'VAL' AND ISNULL(doc_status, '') <> 'APPROVED'`,
+      sql`UPDATE inoutbnd.vmf_in_cc_detail SET Data_Status = 'HOLD', Val_Status = 'VAL'
+        WHERE cc_no = ${ccId}
+          AND NOT EXISTS (SELECT 1 FROM dbo.cc_list_v v WHERE v.cc_id = ${ccId} AND ISNULL(v.doc_status, '') <> 'APPROVED')`);
     if (!n) throw new ConflictException(`CC ${ccId} / ${contractNo} tidak bisa di-approve (statusnya baru saja berubah).`);
-    this.logger.log(`CC ${ccId} / ${contractNo} di-approve oleh ${username}`);
-    return { ccId, contractNo, status: 'APPROVED' as const };
+    this.logger.log(`CC ${ccId} / ${contractNo} di-approve oleh ${username}${validated ? ` (CC divalidasi, ${validated} kontrak)` : ''}`);
+    return { ccId, contractNo, status: 'APPROVED' as const, validated: validated > 0 };
   }
 
   /**
-   * Approve SKT per jaminan (status NEED APPROVAL di skt_list_v: Val_Status kosong dan repo_status Success%/Failed/
-   * Payment Negotiation Settlement): Val_Status='VAL', Data_Status='HOLD'; job VMF_INBOUND_COLLATERAL lalu mengirimnya.
+   * Approve SKT seperti SKTDetail aplikasi lama (analisa 4.5), untuk jaminan berstatus NEED APPROVAL:
+   * collateral Val_Status='VAL', Data_Status='HOLD'; header vmf_in_skt_header Val_Status='VAL', Data_Status='HOLD',
+   * fee_status = 'FAILED' bila repo_status FAILED, selain itu 'ALLOCATION'. Reject (DELETE) tidak dibuat.
    */
   async approveSkt(sktNo: string, collateralNo: string, username: string) {
     assertLegacyWrite('approve-skt');
-    const ready = sql`Val_Status IS NULL AND (UPPER(repo_status) LIKE 'SUCCESS%' OR UPPER(repo_status) = 'FAILED'
-      OR UPPER(repo_status) = 'PAYMENT NEGOTIATION SETTLEMENT')`;
-    const [r] = await this.db.query<{ val: string | null; ready: number }>(sql`
-      SELECT TOP 1 Val_Status AS val, CASE WHEN ${ready} THEN 1 ELSE 0 END AS ready
-      FROM inoutbnd.vmf_in_skt_collateral WHERE skt_no = ${sktNo} AND collateral_no = ${collateralNo}`);
+    const ready = sql`c.Val_Status IS NULL AND (UPPER(c.repo_status) LIKE 'SUCCESS%' OR UPPER(c.repo_status) = 'FAILED'
+      OR UPPER(c.repo_status) = 'PAYMENT NEGOTIATION SETTLEMENT')`;
+    const [r] = await this.db.query<{ val: string | null; ready: number; header: number }>(sql`
+      SELECT TOP 1 c.Val_Status AS val, CASE WHEN ${ready} THEN 1 ELSE 0 END AS ready,
+        (SELECT COUNT(*) FROM inoutbnd.vmf_in_skt_header h WHERE h.skt_no = c.skt_no) AS header
+      FROM inoutbnd.vmf_in_skt_collateral c WHERE c.skt_no = ${sktNo} AND c.collateral_no = ${collateralNo}`);
     if (!r) throw new NotFoundException(`SKT ${sktNo} / ${collateralNo} belum ada hasil dari eksekutor.`);
     if (r.val === 'VAL') throw new ConflictException(`SKT ${sktNo} / ${collateralNo} sudah di-approve.`);
     if (!r.ready) throw new ConflictException(`SKT ${sktNo} / ${collateralNo} belum berstatus Need Approval.`);
-    const [n] = await this.db.update('approve-skt', sql`
-      UPDATE inoutbnd.vmf_in_skt_collateral
-      SET Val_Status = 'VAL', Data_Status = 'HOLD', lastupdate_by = ${username.slice(0, 20)}, lastupdate_timestamp = GETDATE()
-      WHERE skt_no = ${sktNo} AND collateral_no = ${collateralNo} AND ${ready}`);
+    if (!r.header) throw new ConflictException(`Header SKT ${sktNo} belum ada di vmf_in_skt_header.`);
+    const [n] = await this.db.update('approve-skt',
+      sql`UPDATE c SET Val_Status = 'VAL', Data_Status = 'HOLD'
+        FROM inoutbnd.vmf_in_skt_collateral c WHERE c.skt_no = ${sktNo} AND c.collateral_no = ${collateralNo} AND ${ready}`,
+      sql`UPDATE h SET val_status = 'VAL', data_status = 'HOLD',
+          fee_status = CASE WHEN EXISTS (SELECT 1 FROM inoutbnd.vmf_in_skt_collateral c WHERE c.skt_no = h.skt_no
+            AND c.collateral_no = ${collateralNo} AND UPPER(c.repo_status) = 'FAILED') THEN 'FAILED' ELSE 'ALLOCATION' END
+        FROM inoutbnd.vmf_in_skt_header h WHERE h.skt_no = ${sktNo}`);
     if (!n) throw new ConflictException(`SKT ${sktNo} / ${collateralNo} tidak bisa di-approve (statusnya baru saja berubah).`);
     this.logger.log(`SKT ${sktNo} / ${collateralNo} di-approve oleh ${username}`);
     return { sktNo, collateralNo, status: 'APPROVED' as const };
@@ -371,18 +410,23 @@ export class SupervisorService {
         SELECT k.ldv_no AS lkhNo, ${D('h.lkh_date')} AS lkhDate, h.branch_id AS branchId, COALESCE(NULLIF(h.branch_name, ''), hb.branch_name) AS branchName,
           h.coll_nik AS collNik, h.coll_name AS collName, k.contract_no AS contractNo, d.cust_name AS custName,
           k.struk_no AS receiptNo, ISNULL(k.received_amt, 0) AS amount, k.cash_bank AS cashBank, ${DT('k.created_timestamp')} AS paidAt,
-          CASE WHEN k.cancel_request = '2' THEN 'CANCELLED' WHEN ${hasDate('k.date_reject')} THEN 'REJECTED'
-               WHEN ISNULL(k.cancel_request, '') <> '' THEN 'REQUESTED' ELSE 'ACTIVE' END AS status,
-          k.cancelled_by AS cancelledBy, COALESCE(NULLIF(k.SPV_comments, ''), k.cancelled_comments) AS comments
+          CASE WHEN k.cancel_request = '2' THEN 'CANCELLED' WHEN k.cancel_request = '1' THEN 'REQUESTED'
+               WHEN ${hasDate('k.date_reject')} THEN 'REJECTED' ELSE 'ACTIVE' END AS status,
+          k.cancelled_by AS cancelledBy, NULLIF(k.cancelled_comments, '') AS comments,
+          CASE WHEN ih.close_batch IS NULL AND ih.lkh_no IS NOT NULL AND ISNULL(ih.App_Status, '') <> 'APP'
+            AND NOT EXISTS (SELECT 1 FROM dbo.vmf_trn_transfer t WHERE t.ldv_no = k.ldv_no AND t.contracts LIKE '%' + k.contract_no + '%')
+            AND NOT EXISTS (SELECT 1 FROM dbo.vmf_trn_reconcile x WHERE x.Lkh_no = k.ldv_no AND x.Agreement_No = k.contract_no)
+            THEN 1 ELSE 0 END AS canRequest
         FROM dbo.vmf_trn_rvcoll_comment k
         LEFT JOIN inoutbnd.vmf_out_lkh_header h ON h.lkh_no = k.ldv_no
         LEFT JOIN dbo.vmf_mst_branch hb ON hb.branch_id = h.branch_id
         LEFT JOIN inoutbnd.vmf_out_lkh_detail d ON d.lkh_no = k.ldv_no AND d.contract_no = k.contract_no
+        LEFT JOIN inoutbnd.vmf_in_lkh_header ih ON ih.lkh_no = k.ldv_no
         WHERE k.struk_no IS NOT NULL AND k.struk_no <> ''
       ) r ${where(c)}`, q, {
       allowed: ['lkhNo', 'lkhDate', 'collName', 'contractNo', 'custName', 'receiptNo', 'amount', 'paidAt', 'status'],
       default: 'paidAt', defaultOrder: 'desc', tiebreak: ['receiptNo', 'contractNo'],
     });
-    return { ...res, data: res.data.map(({ branchId: _b, ...r }) => r) };
+    return { ...res, data: res.data.map(({ branchId: _b, ...r }) => ({ ...r, canRequest: !!r.canRequest })) };
   }
 }
