@@ -140,8 +140,6 @@ export interface MobileSetting {
 
 export interface MobileSettingInput {
   value1: string;
-  value2: string;
-  value3: string;
 }
 
 /** Cek nilai baru sesuai jenis parameter; mengembalikan pesan error atau null. Dipakai API dan form web. */
@@ -152,6 +150,20 @@ export function checkSettingValue(kind: SettingKind, value1: string): string | n
   if (kind === 'time' && v !== '' && !/^([01]\d|2[0-3])[0-5]\d$/.test(v)) return 'Format jam HHMM, mis. 0730.';
   return null;
 }
+
+/**
+ * Kunci yang bisa diubah di Mobile Setup aplikasi lama (MasterMobileConfig), hanya value1 (keputusan user 2026-12-16:
+ * batasi seperti aplikasi lama). DEFAULT_PASSWORD termasuk, tetapi tetap tidak bisa diubah dari Mizuho karena nilainya
+ * rahasia (tidak pernah dibaca).
+ */
+export const EDITABLE_SETTING_KEYS = [
+  'MAX_PTP_DAYS', 'STRUK_PRINT_MAX', 'STRUK_TITLE', 'STRUK_FOOTER', 'PWD_MIN_LENGTH', 'PWD_PERIODIC_CHANGE_DAYS',
+  'MAX_FAILED_ATTEMPT', 'PWD_HAS_CAPITAL', 'PWD_HAS_NUMERIC', 'PWD_HAS_SPECIAL_CHAR', 'DEFAULT_PASSWORD', 'WEB_MET_TOLERANCE_METER',
+] as const;
+
+/** Bisa diubah dari Mizuho: ada di daftar aplikasi lama dan bukan rahasia. */
+export const isEditableSettingKey = (key: string) =>
+  (EDITABLE_SETTING_KEYS as readonly string[]).includes(key) && !isSecretSettingKey(key);
 
 /** Key rahasia (nilai tidak pernah dibaca, jadi juga tidak bisa diubah lewat Mizuho). */
 export const isSecretSettingKey = (key: string) => SECRET_KEY_PATTERN.some((w) => key.toUpperCase().includes(w));

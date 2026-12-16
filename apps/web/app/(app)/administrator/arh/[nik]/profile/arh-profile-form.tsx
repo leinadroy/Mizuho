@@ -80,7 +80,8 @@ export function ArhProfileForm({ nik, userId, initial, branches, canSave }: Prop
               </Field>
               <Field data-invalid={!!errors.jabatan}>
                 <FieldLabel htmlFor="jabatan">Jabatan</FieldLabel>
-                <Input id="jabatan" aria-invalid={!!errors.jabatan} {...form.register("jabatan")} />
+                <Input id="jabatan" readOnly tabIndex={-1} className="bg-muted/50" placeholder="Otomatis dari role" {...form.register("jabatan")} />
+                <FieldDescription>Diisi otomatis dari nama role saat disimpan, seperti aplikasi lama.</FieldDescription>
                 <FieldError errors={[errors.jabatan]} />
               </Field>
               <Field orientation="horizontal" className="self-end">

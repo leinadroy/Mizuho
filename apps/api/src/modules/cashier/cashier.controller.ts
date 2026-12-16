@@ -33,6 +33,21 @@ export class CashierController {
     return this.service.reconcileLkh(lkhNo, user.username);
   }
 
+  /** Data Tanda Terima satu LKH yang sudah direkon (baca saja). */
+  @Get('reconcile/lkh/:lkhNo/receipt')
+  @Menu('cashier-reconcile')
+  receiptPrint(@Param('lkhNo') lkhNo: string, @CurrentUser() user: AuthUser) {
+    return this.service.receiptPrint(lkhNo, user.username);
+  }
+
+  /** Tukar Cash/Bank satu kwitansi (hak ubah Reconcile, fitur `reconcile`). */
+  @Post('reconcile/lkh/:lkhNo/contracts/:contractNo/cash-bank')
+  @HttpCode(200)
+  @Menu('cashier-reconcile')
+  toggleCashBank(@Param('lkhNo') lkhNo: string, @Param('contractNo') contractNo: string, @CurrentUser() user: AuthUser) {
+    return this.service.toggleCashBank(lkhNo, contractNo, user.username);
+  }
+
   /** Rekon satu LKH sekaligus (hak ubah menu Reconcile, fitur `reconcile`). */
   @Post('reconcile')
   @HttpCode(200)

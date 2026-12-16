@@ -9,3 +9,10 @@ export async function approveLkh(lkhNo: string) {
   if (res.ok) revalidatePath("/supervisor/approve-lkh", "layout");
   return res;
 }
+
+/** Re Open Batch satu LKH (close_batch = 'N'); saklar Approve LKH. */
+export async function reopenBatch(lkhNo: string) {
+  const res = await runAction(() => apiFetch(`/supervisor/lkh/${encodeURIComponent(lkhNo)}/reopen`, { method: "POST" }));
+  if (res.ok) revalidatePath("/supervisor/approve-lkh", "layout");
+  return res;
+}

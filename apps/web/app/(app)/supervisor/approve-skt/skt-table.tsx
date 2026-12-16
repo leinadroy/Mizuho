@@ -9,6 +9,7 @@ import { RecordCard } from "@/components/data-table/record-card";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { fmtDate } from "@/lib/format";
 import { ApproveDocButton } from "../approve-doc-button";
+import { CancelSktButton } from "./cancel-skt-button";
 import type { ApproveMode } from "../approve-lkh/approve-button";
 
 const sort = sortable<SktRow>;
@@ -35,7 +36,9 @@ const baseColumns: ColumnDef<SktRow, unknown>[] = [
 
 const approve = (r: SktRow, mode: ApproveMode) => r.status === "NEED APPROVAL" && r.collateralNo
   ? <ApproveDocButton kind="skt" label={`SKT ${r.sktNo} / ${r.collateralNo}`} keys={{ sktNo: r.sktNo, collateralNo: r.collateralNo }} mode={mode} />
-  : null;
+  : r.status === "ON PROGRESS" && r.collateralNo
+    ? <CancelSktButton sktNo={r.sktNo} collateralNo={r.collateralNo} mode={mode} />
+    : null;
 
 const columnsFor = (mode: ApproveMode): ColumnDef<SktRow, unknown>[] => [
   { id: "approve", header: "Approval", enableSorting: false, cell: ({ row }) => approve(row.original, mode) },

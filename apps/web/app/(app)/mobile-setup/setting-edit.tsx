@@ -18,11 +18,11 @@ export function SettingEdit({ s, info }: { s: MobileSetting; info: SettingInfo }
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
-  const init = { value1: s.value1?.trim() ?? "", value2: s.value2?.trim() ?? "", value3: s.value3?.trim() ?? "" };
+  const init = { value1: s.value1?.trim() ?? "" };
   const [v, setV] = useState(init);
   const isFlag = info.kind === "flag" || info.kind === "disabled";
   const error = checkSettingValue(info.kind, v.value1);
-  const changed = v.value1 !== init.value1 || v.value2 !== init.value2 || v.value3 !== init.value3;
+  const changed = v.value1 !== init.value1;
   const long = info.kind === "text" && (init.value1.length > 60 || init.value1.includes("\\n"));
 
   const save = () => start(async () => {
@@ -60,18 +60,6 @@ export function SettingEdit({ s, info }: { s: MobileSetting; info: SettingInfo }
               {info.hint && <FieldDescription>{info.hint}</FieldDescription>}
               {error && <FieldError>{error}</FieldError>}
             </Field>
-          )}
-          {(init.value2 || init.value3) && (
-            <>
-              <Field>
-                <FieldLabel htmlFor="v2">Nilai 2</FieldLabel>
-                <Input id="v2" value={v.value2} onChange={(e) => setV({ ...v, value2: e.target.value })} />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="v3">Nilai 3</FieldLabel>
-                <Input id="v3" value={v.value3} onChange={(e) => setV({ ...v, value3: e.target.value })} />
-              </Field>
-            </>
           )}
           <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
             Simpan langsung mengubah parameter di aplikasi lama dan berlaku untuk semua HP kolektor.

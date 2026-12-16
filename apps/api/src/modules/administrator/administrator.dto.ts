@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
 import { ReceiptKeyDto } from '../supervisor/supervisor.dto.js';
@@ -27,8 +27,8 @@ export class ArhProfileDto implements ArhProfileInput {
   @ApiProperty() @Transform(trim) @IsString() @MaxLength(100)
   mobilePhone!: string;
 
-  @ApiProperty() @Transform(trim) @IsString() @MaxLength(80)
-  jabatan!: string;
+  @ApiPropertyOptional({ description: 'Diabaikan: jabatan selalu = deskripsi role' }) @IsOptional() @IsString() @MaxLength(80)
+  jabatan?: string;
 
   @ApiProperty() @IsBoolean()
   active!: boolean;
@@ -46,8 +46,8 @@ class LegacyUserFields {
   @ApiProperty() @Transform(trim) @IsString() @MaxLength(100)
   mobilePhone!: string;
 
-  @ApiProperty() @Transform(trim) @IsString() @MaxLength(80)
-  jabatan!: string;
+  @ApiPropertyOptional({ description: 'Diabaikan: jabatan selalu = deskripsi role' }) @IsOptional() @IsString() @MaxLength(80)
+  jabatan?: string;
 
   @ApiProperty({ description: 'NIK atasan (SPV/ARH); kosong = tanpa atasan' }) @Transform(trim) @IsString() @MaxLength(20)
   spvNik!: string;

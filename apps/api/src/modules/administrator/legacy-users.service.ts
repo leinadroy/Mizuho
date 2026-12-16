@@ -6,8 +6,10 @@ import { empty, LegacyDbService, legacyWriteEnabled, like, sql, type Sql } from 
  * Tambah / ubah / nonaktifkan user aplikasi lama (dbo.mc_mst_users), aturan disetujui user 2026-12-15:
  * - Tambah: karyawan dari dbo.vmf_mst_employee yang belum punya user; user_id = coll_nik = NIK; nama & cabang dari
  *   master karyawan; password awal = value1 parameter DEFAULT_PASSWORD, disalin di dalam SQL (Mizuho tidak membacanya).
- * - Ubah: nama, email, cabang, no. HP, jabatan, role, atasan, status ('N' = nonaktif). Nama baru ikut ke spv_name bawahan.
- * - Reset salah login: failed_attempt = 0.
+ * - Ubah: nama, email, cabang, no. HP, role, atasan, status ('N' = nonaktif). Nama baru ikut ke spv_name bawahan.
+ * - Jabatan selalu = deskripsi role (mc_mst_user_role) huruf besar, seperti aplikasi lama (isian jabatan diabaikan);
+ *   role tanpa deskripsi (SPU) → user baru '', user lama tetap.
+ * - Reset salah login: failed_attempt = NULL (seperti Unblock lama).
  * Kolom password tidak pernah dipilih. Semua tulis lewat LegacyDbService.update('users', …).
  */
 @Injectable()
@@ -94,7 +96,7 @@ export class LegacyUsersService {
         spv_nik, spv_name, user_status, failed_attempt, forgot_pwd, user_pwd,
         created_by, created_timestamp, lastupdate_by, lastupdate_timestamp)
       SELECT e.empl_nik, e.empl_nik, LEFT(e.empl_name, 120), e.empl_branch, ${input.role}, ${input.email}, ${input.mobilePhone},
-        ${input.jabatan}, ${input.spvNik}, ${spvName}, '', 0, 0,
+        UPPER(LEFT(ISNULL((SELECT TOP 1 description FROM dbo.mc_mst_user_role WHERE code = ${input.role}), ''), 80)), ${input.spvNik}, ${spvName}, '', 0, 0,
         (SELECT TOP 1 LEFT(s.value1, 20) FROM dbo.mc_mst_mobile_setup s WHERE s.keyname = 'DEFAULT_PASSWORD'),
         ${by}, GETDATE(), ${by}, GETDATE()
       FROM dbo.vmf_mst_employee e
@@ -113,7 +115,7 @@ export class LegacyUsersService {
     const by = username.slice(0, 20);
     const qs: Sql[] = [sql`
       UPDATE dbo.mc_mst_users SET coll_name = ${input.name}, email_addr = ${input.email}, empl_branch = ${input.branchId},
-        mobile_phone = ${input.mobilePhone}, jabatan = ${input.jabatan}, user_type = ${input.role},
+        mobile_phone = ${input.mobilePhone}, jabatan = UPPER(LEFT(ISNULL((SELECT TOP 1 description FROM dbo.mc_mst_user_role WHERE code = ${input.role}), jabatan), 80)), user_type = ${input.role},
         spv_nik = ${input.spvNik}, spv_name = ${spvName},
         user_status = CASE WHEN ${input.active ? 1 : 0} = 1 THEN CASE WHEN user_status = 'N' THEN '' ELSE user_status END ELSE 'N' END,
         lastupdate_by = ${by}, lastupdate_timestamp = GETDATE()
@@ -131,7 +133,7 @@ export class LegacyUsersService {
   async resetFailed(userId: string, username: string): Promise<LegacyUserProfile> {
     await this.profile(userId);
     await this.db.update('users', sql`
-      UPDATE dbo.mc_mst_users SET failed_attempt = 0, lastupdate_by = ${username.slice(0, 20)}, lastupdate_timestamp = GETDATE()
+      UPDATE dbo.mc_mst_users SET failed_attempt = NULL, lastupdate_by = ${username.slice(0, 20)}, lastupdate_timestamp = GETDATE()
       WHERE user_id = ${userId}`);
     this.logger.log(`Salah login user ${userId} di-reset oleh ${username}`);
     return this.profile(userId);

@@ -68,6 +68,18 @@ export interface ReconcileLkh {
   branchName: string | null;
   /** vmf_in_lkh_header.Flag_Recon = 1. */
   reconciled: boolean;
+  /** App_Status = 'APP'. */
+  approved: boolean;
+  /** Setoran transfer pertama LKH (vmf_trn_transfer.balance_cash / balance_bank). */
+  transferCash: number;
+  transferBank: number;
   cashierNo: string | null;
   items: ReconcileLkhItem[];
+}
+
+/** Data Tanda Terima (PrintTandaTerima lama). */
+export interface ReceiptPrint extends ReconcileLkh {
+  cashierId: string;
+  cashierName: string | null;
+  printedAt: string;
 }

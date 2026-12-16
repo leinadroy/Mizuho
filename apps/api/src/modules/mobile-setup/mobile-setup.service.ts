@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { checkSettingValue, isSecretSettingKey, SECRET_KEY_PATTERN, settingInfo, type MobileSetting, type MobileSettingInput } from '@mizuho/shared';
+import { checkSettingValue, isEditableSettingKey, isSecretSettingKey, SECRET_KEY_PATTERN, settingInfo, type MobileSetting, type MobileSettingInput } from '@mizuho/shared';
 import { dt, LegacyDbService, legacyWriteEnabled, raw, sql } from '../../legacy/legacy-db.service.js';
 
 /** Kondisi SQL: key berisi kata rahasia (PASSWORD, TOKEN, …). Pola konstan dari kode, bukan dari request. */
@@ -31,18 +31,22 @@ export class MobileSetupService {
     return rows.map((r) => ({ ...r, masked: Boolean(r.masked) }));
   }
 
-  /** Ubah value1..3 satu key (bukan key rahasia) dan set lastupdate_timestamp. Tidak menambah key baru. */
+  /**
+   * Ubah value1 satu key, hanya kunci yang bisa diubah di aplikasi lama (EDITABLE_SETTING_KEYS, bukan rahasia), dan set
+   * lastupdate_timestamp. value2/value3 tidak diubah. Tidak menambah key baru.
+   */
   async save(key: string, input: MobileSettingInput, username: string): Promise<MobileSetting> {
     if (isSecretSettingKey(key)) throw new ForbiddenException('Parameter rahasia tidak bisa diubah lewat Mizuho.');
+    if (!isEditableSettingKey(key)) throw new ForbiddenException(`Parameter ${key} tidak bisa diubah (aplikasi lama juga tidak mengizinkan).`);
     const [before] = await this.db.query<{ value1: string | null; value2: string | null; value3: string | null }>(
       sql`SELECT value1, value2, value3 FROM dbo.mc_mst_mobile_setup WHERE keyname = ${key}`,
     );
     if (!before) throw new NotFoundException(`Parameter ${key} tidak ditemukan.`);
     const err = checkSettingValue(settingInfo(key).kind, input.value1);
     if (err) throw new BadRequestException(err);
-    const v = { value1: input.value1.trim(), value2: input.value2.trim(), value3: input.value3.trim() };
+    const v = { value1: input.value1.trim(), value2: before.value2 ?? '', value3: before.value3 ?? '' };
     await this.db.update('mobile-setup', sql`
-      UPDATE dbo.mc_mst_mobile_setup SET value1 = ${v.value1}, value2 = ${v.value2}, value3 = ${v.value3},
+      UPDATE dbo.mc_mst_mobile_setup SET value1 = ${v.value1},
         lastupdate_timestamp = GETDATE()
       WHERE keyname = ${key}`);
     const diff = (['value1', 'value2', 'value3'] as const).filter((k) => (before[k] ?? '') !== v[k])

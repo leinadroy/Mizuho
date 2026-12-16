@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import type { ReconcileLkh, ReconcileLkhItem, ReconcileRow, ReconcileSummary } from '@mizuho/shared';
+import type { ReconcileLkh, ReconcileLkhItem, ReceiptPrint, ReconcileRow, ReconcileSummary } from '@mizuho/shared';
 import { assertLegacyWrite, d, dt, LegacyDbService, legacyWriteEnabled, like, nextDay, sql, where, type Sql } from '../../legacy/legacy-db.service.js';
 import type { SupervisorQueryDto } from '../supervisor/supervisor.dto.js';
 
@@ -31,9 +31,11 @@ export class CashierService {
 
   /** Kwitansi satu LKH untuk rekon (received_amt > 0, tidak dibatalkan/diajukan batal) + status kasir user. */
   async reconcileLkh(lkhNo: string, username: string): Promise<ReconcileLkh> {
-    const [h] = await this.db.query<{ lkhNo: string; collNik: string | null; collName: string | null; branchName: string | null; flagRecon: number | null }>(sql`
+    const [h] = await this.db.query<{
+      lkhNo: string; collNik: string | null; collName: string | null; branchName: string | null; flagRecon: number | null; appStatus: string | null;
+    }>(sql`
       SELECT TOP 1 h.lkh_no AS lkhNo, o.coll_nik AS collNik, o.coll_name AS collName,
-        COALESCE(NULLIF(o.branch_name, ''), b.branch_name) AS branchName, h.Flag_Recon AS flagRecon
+        COALESCE(NULLIF(o.branch_name, ''), b.branch_name) AS branchName, h.Flag_Recon AS flagRecon, h.App_Status AS appStatus
       FROM inoutbnd.vmf_in_lkh_header h
       LEFT JOIN inoutbnd.vmf_out_lkh_header o ON o.lkh_no = h.lkh_no
       LEFT JOIN dbo.vmf_mst_branch b ON b.branch_id = o.branch_id
@@ -52,9 +54,13 @@ export class CashierService {
       WHERE k.ldv_no = ${lkhNo} AND k.received_amt > 0 AND ISNULL(k.cancel_request, '') = ''
       ORDER BY k.inst_no, k.contract_no`);
     const cashier = await this.cashierSession(username.slice(0, 20));
+    // Setoran transfer pertama LKH (Penerimaan Cash/Bank di layar dan Tanda Terima lama).
+    const [t] = await this.db.query<{ cash: unknown; bank: unknown }>(sql`
+      SELECT TOP 1 balance_cash AS cash, balance_bank AS bank FROM dbo.vmf_trn_transfer WHERE ldv_no = ${lkhNo} ORDER BY transfer_date`);
     const n = (v: unknown) => Number(v ?? 0);
     return {
       lkhNo: h.lkhNo, collNik: h.collNik, collName: h.collName, branchName: h.branchName, reconciled: h.flagRecon === 1,
+      approved: h.appStatus === 'APP', transferCash: n(t?.cash), transferBank: n(t?.bank),
       cashierNo: cashier?.cashierNo ?? null,
       items: rows.map((r) => ({ ...r, received: n(r.received), ambc: n(r.ambc), corrAmount: r.corrAmount == null ? null : n(r.corrAmount) })),
     };
@@ -99,6 +105,36 @@ export class CashierService {
     return { cashierNo: lkh.cashierNo, receipts: lkh.items.length };
   }
 
+  /**
+   * Tukar Cash/Bank satu kwitansi, seperti tombol ToggleCB di CashierReconcile lama: cash_bank '1' (cash) ↔ '2' (bank),
+   * date_change_cb = sekarang. Nilai sekarang dihitung sama seperti daftar (kosong → bank bila ada di vmf_trn_transfer).
+   * Tambahan Mizuho: LKH belum APP. Fitur tulis `reconcile`.
+   */
+  async toggleCashBank(lkhNo: string, contractNo: string, username: string) {
+    assertLegacyWrite('reconcile');
+    const lkh = await this.reconcileLkh(lkhNo, username);
+    if (lkh.approved) throw new ConflictException(`LKH ${lkhNo} sudah di-approve.`);
+    const item = lkh.items.find((i) => i.contractNo === contractNo);
+    if (!item) throw new NotFoundException(`Kwitansi ${contractNo} tidak ada di daftar rekon LKH ${lkhNo}.`);
+    const next = item.cashBank === 'BANK' ? '1' : '2';
+    const [n] = await this.db.update('reconcile', sql`
+      UPDATE dbo.vmf_trn_rvcoll_comment SET cash_bank = ${next}, date_change_cb = GETDATE()
+      WHERE ldv_no = ${lkhNo} AND contract_no = ${contractNo} AND received_amt > 0 AND ISNULL(cancel_request, '') = ''`);
+    if (n !== 1) throw new ConflictException(`Kwitansi ${contractNo}: datanya baru saja berubah.`);
+    this.logger.log(`Cash/Bank ${lkhNo} / ${contractNo} → ${next === '1' ? 'CASH' : 'BANK'} oleh ${username}`);
+    return { contractNo, cashBank: next === '1' ? 'CASH' as const : 'BANK' as const };
+  }
+
+  /** Data Tanda Terima (PrintTandaTerima lama), hanya untuk LKH yang sudah direkon. Baca saja. */
+  async receiptPrint(lkhNo: string, username: string): Promise<ReceiptPrint> {
+    const lkh = await this.reconcileLkh(lkhNo, username);
+    if (!lkh.reconciled) throw new ConflictException(`LKH ${lkhNo} belum direkonsiliasi; Tanda Terima belum bisa dicetak.`);
+    const [u] = await this.db.query<{ name: string | null }>(sql`
+      SELECT TOP 1 coll_name AS name FROM dbo.mc_mst_users WHERE user_id = ${username.slice(0, 20)}`);
+    const [{ now }] = await this.db.query<{ now: string }>(sql`SELECT ${dt('GETDATE()')} AS now`);
+    return { ...lkh, cashierId: username, cashierName: u?.name ?? null, printedAt: now };
+  }
+
   private base() {
     return sql`
       SELECT
@@ -106,10 +142,12 @@ export class CashierService {
         k.ldv_no AS lkhNo, ${d('h.lkh_date')} AS lkhDate, h.branch_id AS branchId,
         COALESCE(NULLIF(h.branch_name, ''), hb.branch_name) AS branchName, h.coll_nik AS collNik, h.coll_name AS collName,
         k.contract_no AS contractNo, ld.cust_name AS custName, NULLIF(k.struk_no, '') AS receiptNo,
-        NULLIF(k.cash_bank, '') AS cashBank, COALESCE(i.lkp_flag, NULLIF(rc.Parameter, '')) AS parameter,
+        CASE LTRIM(RTRIM(ISNULL(k.cash_bank, ''))) WHEN '1' THEN 'CASH' WHEN '2' THEN 'BANK'
+          ELSE CASE WHEN EXISTS (SELECT 1 FROM dbo.vmf_trn_transfer t WHERE t.ldv_no = k.ldv_no AND t.contracts LIKE '%' + k.contract_no + '%')
+            THEN 'BANK' ELSE 'CASH' END END AS cashBank, COALESCE(i.lkp_flag, NULLIF(rc.Parameter, '')) AS parameter,
         pm.description AS parameterDesc, ld.prnc_ambc + ld.intr_ambc AS ambc,
         ISNULL(k.received_amt, 0) AS receivedAmt, ${dt('k.created_timestamp')} AS paidAt,
-        rc.Cash_Amount AS reconAmount, rc.diff_value AS difference, NULLIF(rc.Remarks, '') AS notes,
+        rc.diff_value AS reconAmount, CASE WHEN rc.id IS NOT NULL THEN ISNULL(k.received_amt, 0) - ISNULL(rc.diff_value, 0) END AS difference, NULLIF(rc.Remarks, '') AS notes,
         rc.Cashier_No AS cashierNo, ${dt('rc.created_date')} AS reconciledAt
       FROM dbo.vmf_trn_rvcoll_comment k
       LEFT JOIN inoutbnd.vmf_out_lkh_header h ON h.lkh_no = k.ldv_no

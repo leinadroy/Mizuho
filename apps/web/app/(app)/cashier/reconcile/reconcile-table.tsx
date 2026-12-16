@@ -9,6 +9,10 @@ import { RecordCard } from "@/components/data-table/record-card";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { fmtDate, fmtLocal, fmtMoney } from "@/lib/format";
 import type { WriteMode } from "@/lib/write-mode";
+import Link from "next/link";
+import { Printer } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
+import { CashBankButton } from "./cash-bank-button";
 import { ReconcileButton } from "./reconcile-button";
 
 const sort = sortable<ReconcileRow>;
@@ -27,7 +31,6 @@ const baseColumns: ColumnDef<ReconcileRow, unknown>[] = [
     cell: ({ row }) => <div className="leading-tight">{row.original.collName ?? "—"}<div className="text-xs text-muted-foreground">{row.original.collNik}</div></div>,
   },
   { accessorKey: "receiptNo", ...sort("No Receipt") },
-  { accessorKey: "cashBank", header: "Cash/Bank", enableSorting: false },
   { accessorKey: "parameter", header: "Parameter", enableSorting: false, cell: ({ row }) => <span title={row.original.parameterDesc ?? undefined}>{row.original.parameter}</span> },
   { accessorKey: "ambc", header: "AMBC", enableSorting: false, cell: ({ row }) => money(row.original.ambc) },
   { accessorKey: "receivedAmt", ...sort("Received"), cell: ({ row }) => money(row.original.receivedAmt) },
@@ -40,10 +43,19 @@ const baseColumns: ColumnDef<ReconcileRow, unknown>[] = [
   { accessorKey: "branchName", header: "Cabang", enableSorting: false },
 ];
 
-const action = (r: ReconcileRow, mode: WriteMode) => (r.status === "PENDING" && r.receiptNo) ? <ReconcileButton r={r} mode={mode} /> : null;
+const print = (r: ReconcileRow) => (
+  <Link href={`/print/tanda-terima/${encodeURIComponent(r.lkhNo)}`} target="_blank" className={buttonVariants({ size: "sm", variant: "outline" })}>
+    <Printer /> Tanda Terima
+  </Link>
+);
+const action = (r: ReconcileRow, mode: WriteMode) =>
+  r.status === "PENDING" && r.receiptNo ? <ReconcileButton r={r} mode={mode} /> : r.status === "RECONCILED" ? print(r) : null;
+const cashBank = (r: ReconcileRow, mode: WriteMode) =>
+  r.status !== "CANCELLED" && r.receivedAmt > 0 ? <CashBankButton r={r} mode={mode} /> : <span>{r.cashBank === "BANK" ? "Bank" : r.cashBank ? "Cash" : ""}</span>;
 
 const columnsFor = (mode: WriteMode): ColumnDef<ReconcileRow, unknown>[] => [
   { id: "action", header: "Aksi", enableSorting: false, cell: ({ row }) => action(row.original, mode) },
+  { id: "cashBank", header: "Cash/Bank", enableSorting: false, cell: ({ row }) => cashBank(row.original, mode) },
   ...baseColumns,
 ];
 

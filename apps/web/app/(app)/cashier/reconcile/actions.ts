@@ -16,3 +16,11 @@ export async function reconcileLkh(lkhNo: string, items: { contractNo: string; c
   if (res.ok) revalidatePath("/cashier/reconcile");
   return res;
 }
+
+/** Tukar Cash/Bank satu kwitansi (fitur tulis `reconcile`). */
+export async function toggleCashBank(lkhNo: string, contractNo: string) {
+  const res = await runAction(() => apiFetch<{ cashBank: string }>(
+    `/cashier/reconcile/lkh/${encodeURIComponent(lkhNo)}/contracts/${encodeURIComponent(contractNo)}/cash-bank`, { method: "POST" }));
+  if (res.ok) revalidatePath("/cashier/reconcile");
+  return res;
+}

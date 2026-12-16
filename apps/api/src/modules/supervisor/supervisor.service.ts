@@ -246,6 +246,59 @@ export class SupervisorService {
     return { sktNo, collateralNo, status: 'APPROVED' as const };
   }
 
+  /**
+   * Re Open Batch seperti ApproveLKH lama: vmf_in_lkh_header.close_batch = 'N' (kolektor bisa close batch lagi dari HP).
+   * Aplikasi lama tidak mengecek apa pun selain role; Mizuho menambah syarat: sudah close batch dan belum APP.
+   * Saklar yang sama dengan Approve LKH (Security → Saklar Approve).
+   */
+  async reopenBatch(lkhNo: string, username: string) {
+    assertLegacyWrite('approve-lkh');
+    const [h] = await this.db.query<{ closeBatch: string | null; appStatus: string | null }>(
+      sql`SELECT close_batch AS closeBatch, App_Status AS appStatus FROM inoutbnd.vmf_in_lkh_header WHERE lkh_no = ${lkhNo}`);
+    if (!h) throw new NotFoundException(`LKH ${lkhNo} belum dikirim dari HP kolektor.`);
+    if (h.appStatus === 'APP') throw new ConflictException(`LKH ${lkhNo} sudah di-approve; tidak bisa dibuka lagi.`);
+    if (h.closeBatch !== 'Y') throw new ConflictException(`LKH ${lkhNo} belum close batch.`);
+    const [n] = await this.db.update('approve-lkh', sql`
+      UPDATE inoutbnd.vmf_in_lkh_header SET close_batch = 'N'
+      WHERE lkh_no = ${lkhNo} AND close_batch = 'Y' AND ISNULL(App_Status, '') <> 'APP'`);
+    if (n !== 1) throw new ConflictException(`LKH ${lkhNo}: statusnya baru saja berubah.`);
+    this.logger.log(`LKH ${lkhNo} dibuka lagi (Re Open Batch) oleh ${username}`);
+    return { lkhNo, closeBatch: 'N' as const };
+  }
+
+  /**
+   * Cancel SKT seperti SKTCancelConfirm lama, untuk jaminan berstatus ON PROGRESS (skt_list_v):
+   * header vmf_in_skt_header extends='stop', Data_Status='HOLD', Val_Status='VAL' (INSERT bila belum ada);
+   * collateral vmf_in_skt_collateral repo_status='Failed', remarks='Cancel SKT from web', VAL/HOLD (INSERT dari
+   * vmf_out_skt_collateral bila belum ada). Satu transaksi. Saklar Approve SKT.
+   */
+  async cancelSkt(sktNo: string, collateralNo: string, username: string) {
+    assertLegacyWrite('approve-skt');
+    const [v] = await this.db.query<{ status: string | null; assetNo: string | null }>(sql`
+      SELECT TOP 1 skt_status AS status, asset_no AS assetNo FROM dbo.skt_list_v WHERE skt_no = ${sktNo} AND collateral_no = ${collateralNo}`);
+    if (!v) throw new NotFoundException(`SKT ${sktNo} / ${collateralNo} tidak ditemukan.`);
+    if (v.status?.toUpperCase() !== 'ON PROGRESS') throw new ConflictException(`SKT ${sktNo} / ${collateralNo} tidak berstatus On Progress.`);
+    const by = username.slice(0, 20);
+    const [, , updated, inserted] = await this.db.update('approve-skt',
+      sql`UPDATE inoutbnd.vmf_in_skt_header SET extends = 'stop', data_status = 'HOLD', val_status = 'VAL', lastupdate_by = ${by}, lastupdate_timestamp = GETDATE()
+        WHERE skt_no = ${sktNo}`,
+      sql`INSERT INTO inoutbnd.vmf_in_skt_header (skt_no, extends, data_status, val_status, created_by, created_timestamp)
+        SELECT ${sktNo}, 'stop', 'HOLD', 'VAL', ${by}, GETDATE()
+        WHERE NOT EXISTS (SELECT 1 FROM inoutbnd.vmf_in_skt_header WHERE skt_no = ${sktNo})`,
+      sql`UPDATE inoutbnd.vmf_in_skt_collateral SET repo_status = 'Failed', remarks = 'Cancel SKT from web', Val_Status = 'VAL', Data_Status = 'HOLD'
+        WHERE skt_no = ${sktNo} AND collateral_no = ${collateralNo}`,
+      sql`INSERT INTO inoutbnd.vmf_in_skt_collateral (asset_no, collateral_no, skt_no, created_by, created_timestamp, lastupdate_by,
+          lastupdate_timestamp, collateral_name, collateral_value, currency, repo_status, remarks, Val_Status, Data_Status)
+        SELECT TOP 1 o.asset_no, o.collateral_no, o.skt_no, o.created_by, o.created_timestamp, o.lastupdate_by, o.lastupdate_timestamp,
+          o.collateral_name, o.collateral_value, o.currency, 'Failed', 'Cancel SKT from web', 'VAL', 'HOLD'
+        FROM inoutbnd.vmf_out_skt_collateral o
+        WHERE o.skt_no = ${sktNo} AND o.collateral_no = ${collateralNo}
+          AND NOT EXISTS (SELECT 1 FROM inoutbnd.vmf_in_skt_collateral c WHERE c.skt_no = ${sktNo} AND c.collateral_no = ${collateralNo})`);
+    if (!updated && !inserted) throw new ConflictException(`Jaminan ${collateralNo} tidak ada di data SKT keluar (vmf_out_skt_collateral).`);
+    this.logger.log(`SKT ${sktNo} / ${collateralNo} dibatalkan oleh ${username}`);
+    return { sktNo, collateralNo, status: 'CANCELLED' as const };
+  }
+
   async lkhDetail(lkhNo: string): Promise<LkhDetail> {
     const [header] = await this.db.query<LkhRow>(this.lkhInner([sql`o.lkh_no = ${lkhNo}`]));
     if (!header) throw new NotFoundException(`LKH ${lkhNo} tidak ditemukan.`);
@@ -254,20 +307,24 @@ export class SupervisorService {
       WITH k AS (
         SELECT contract_no, MAX(${D('promise_date')}) AS promiseDate,
           SUM(CASE WHEN cancel_request = '2' THEN 0 ELSE ISNULL(received_amt, 0) END) AS paid,
-          MAX(CASE WHEN cancel_request = '2' THEN NULL ELSE NULLIF(struk_no, '') END) AS receiptNo
+          MAX(CASE WHEN cancel_request = '2' THEN NULL ELSE NULLIF(struk_no, '') END) AS receiptNo,
+          MAX(LEN(LTRIM(RTRIM(ISNULL(SPV_comments, ''))))) AS spvCommentLen
         FROM dbo.vmf_trn_rvcoll_comment WHERE ldv_no = ${lkhNo} GROUP BY contract_no
       )
       SELECT d.contract_no AS contractNo, d.cust_name AS custName, i.lkp_flag AS parameter, pm.description AS parameterDesc,
         COALESCE(k.promiseDate, ${D('i.promise_date')}) AS promiseDate,
         ISNULL(d.prnc_ambc, 0) + ISNULL(d.intr_ambc, 0) AS ambc, ${D('d.due_date')} AS dueDate,
-        k.paid, k.receiptNo, CASE WHEN i.contract_no IS NULL THEN 0 ELSE 1 END AS visited
+        k.paid, k.receiptNo, k.spvCommentLen, CASE WHEN i.contract_no IS NULL THEN 0 ELSE 1 END AS visited
       FROM inoutbnd.vmf_out_lkh_detail d
       LEFT JOIN inoutbnd.vmf_in_lkh_detail i ON i.lkp_no = d.lkh_no AND i.contract_no = d.contract_no
       LEFT JOIN k ON k.contract_no = d.contract_no
       LEFT JOIN dbo.vmf_mst_parameters pm ON pm.lkp_flag = i.lkp_flag
       WHERE d.lkh_no = ${lkhNo}
       ORDER BY d.priority, d.contract_no`);
-    return { header, contracts: rows.map((r) => ({ ...r, visited: Boolean(r.visited) })) };
+    const [{ minChar }] = await this.db.query<{ minChar: string | null }>(sql`
+      SELECT (SELECT TOP 1 value1 FROM dbo.mc_mst_mobile_setup WHERE keyname = 'WEBMON_SPV_COMMENT_MIN_CHAR') AS minChar`);
+    const spvMinChar = Number(minChar?.trim() || 40) || 40;
+    return { header, spvMinChar, contracts: rows.map((r) => ({ ...r, visited: Boolean(r.visited) })) };
   }
 
   // ── Approve CC ──────────────────────────────────────────────────────

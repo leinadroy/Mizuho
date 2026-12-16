@@ -9,9 +9,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { apiFetch, runAction } from "@/lib/api";
 import { fmtDate, fmtLocal, fmtMoney } from "@/lib/format";
 import { getAccess } from "@/lib/session";
+import { writeMode } from "@/lib/write-mode";
 import { LoadError, ReadOnlyNote } from "@/lib/legacy-list";
 import { ApproveLkhButton } from "../approve-button";
 import { approveMode } from "../approve-mode";
+import { ReopenBatchButton } from "../reopen-button";
+import { LkhCommentDialog } from "../comment-dialog";
 import { dataStatusLabel, LkhStatusBadge } from "../lkh-status";
 
 export const metadata: Metadata = { title: "Detail LKH" };
@@ -21,14 +24,15 @@ export default async function LkhDetailPage({ params }: PageProps<"/supervisor/a
   const { view, edit } = await getAccess("approve-lkh");
   if (!view) return <><PageHeader title="Detail LKH" /><Forbidden /></>;
   const { lkhNo } = await params;
-  const [res, mode] = await Promise.all([
+  const [res, mode, commentMode] = await Promise.all([
     runAction(() => apiFetch<LkhDetail>(`/supervisor/lkh/${encodeURIComponent(decodeURIComponent(lkhNo))}`)),
     approveMode(edit),
+    writeMode("/supervisor/lkh-comment/write-status", edit),
   ]);
   const back = <Link href="/supervisor/approve-lkh" className={buttonVariants({ variant: "outline" })}><ArrowLeft /> Kembali</Link>;
   if (!res.ok) return <><PageHeader title="Detail LKH" actions={back} /><LoadError message={res.error} /></>;
 
-  const { header: h, contracts } = res.data!;
+  const { header: h, contracts, spvMinChar: MIN } = res.data!;
   const info: [string, React.ReactNode][] = [
     ["Tgl LKH", fmtDate(h.lkhDate)],
     ["Cabang", h.branchName],
@@ -43,7 +47,7 @@ export default async function LkhDetailPage({ params }: PageProps<"/supervisor/a
   return (
     <div className="space-y-4">
       <PageHeader title={`LKH ${h.lkhNo}`} description="Detail penugasan dan hasil kunjungan."
-        actions={<div className="flex gap-2">{back}{h.status === "NEED_APPROVAL" && <ApproveLkhButton lkhNo={h.lkhNo} mode={mode} />}</div>} />
+        actions={<div className="flex gap-2">{back}{h.status === "NEED_APPROVAL" && <><ReopenBatchButton lkhNo={h.lkhNo} mode={mode} size="default" /><ApproveLkhButton lkhNo={h.lkhNo} mode={mode} /></>}</div>} />
       {mode !== "on" && <ReadOnlyNote />}
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-lg border p-4 text-sm md:grid-cols-4">
         {info.map(([label, value]) => (
@@ -66,6 +70,7 @@ export default async function LkhDetailPage({ params }: PageProps<"/supervisor/a
               <TableHead>Due Date</TableHead>
               <TableHead className="text-right">Diterima</TableHead>
               <TableHead>No. Kwitansi</TableHead>
+              <TableHead>Komentar SPV</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -84,9 +89,15 @@ export default async function LkhDetailPage({ params }: PageProps<"/supervisor/a
                 <TableCell className="whitespace-nowrap">{fmtDate(c.dueDate)}</TableCell>
                 <TableCell className="text-right tabular-nums">{c.paid === null ? "" : fmtMoney(c.paid)}</TableCell>
                 <TableCell>{c.receiptNo}</TableCell>
+                <TableCell>
+                  {c.spvCommentLen === null ? <span className="text-xs text-muted-foreground">—</span> : (
+                    <LkhCommentDialog lkhNo={h.lkhNo} contractNo={c.contractNo} mode={commentMode}
+                      label={<StatusBadge tone={c.spvCommentLen >= MIN ? "green" : "amber"}>{c.spvCommentLen >= MIN ? "Lengkap" : c.spvCommentLen ? `${c.spvCommentLen} kar.` : "Kosong"}</StatusBadge>} />
+                  )}
+                </TableCell>
               </TableRow>
             )) : (
-              <TableRow><TableCell colSpan={9} className="h-20 text-center text-muted-foreground">Tidak ada kontrak.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={10} className="h-20 text-center text-muted-foreground">Tidak ada kontrak.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>

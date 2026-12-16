@@ -99,7 +99,8 @@ export class AdministratorService {
   }
 
   /**
-   * Edit data karyawan ARH di mc_mst_users: nama, email, cabang, no. HP, jabatan, status (aktif = status lama
+   * Edit data karyawan ARH di mc_mst_users: nama, email, cabang, no. HP, status (jabatan = deskripsi role ARH, seperti
+   * User Access Manager lama) (aktif = status lama
    * dipertahankan/'' bila sebelumnya 'N'; nonaktif = 'N'). Nama baru ikut ditulis ke spv_name employee di bawahnya.
    * NIK, user_id, user_type dan password tidak diubah. Fitur `arh` di LEGACY_WRITE_ENABLED.
    */
@@ -110,7 +111,8 @@ export class AdministratorService {
     const by = username.slice(0, 20);
     const qs: Sql[] = [sql`
       UPDATE dbo.mc_mst_users SET coll_name = ${input.name}, email_addr = ${input.email}, empl_branch = ${input.branchId},
-        mobile_phone = ${input.mobilePhone}, jabatan = ${input.jabatan},
+        mobile_phone = ${input.mobilePhone},
+        jabatan = UPPER(LEFT(ISNULL((SELECT TOP 1 description FROM dbo.mc_mst_user_role WHERE code = 'ARH'), jabatan), 80)),
         user_status = CASE WHEN ${input.active ? 1 : 0} = 1 THEN CASE WHEN user_status = 'N' THEN '' ELSE user_status END ELSE 'N' END,
         lastupdate_by = ${by}, lastupdate_timestamp = GETDATE()
       WHERE coll_nik = ${nik} AND user_type = 'ARH'`];
@@ -157,7 +159,7 @@ export class AdministratorService {
 
     const by = username.slice(0, 20);
     await this.db.update('arh', sql`
-      UPDATE dbo.mc_mst_users SET spv_nik = '', spv_name = '', lastupdate_by = ${by}, lastupdate_timestamp = GETDATE()
+      UPDATE dbo.mc_mst_users SET spv_nik = NULL, spv_name = NULL, lastupdate_by = ${by}, lastupdate_timestamp = GETDATE()
       WHERE user_type = 'CRC' AND spv_nik = ${nik} AND coll_nik IN (${join(remove)})`);
     this.logger.log(`ARH ${nik} diubah oleh ${username}: ${remove.length} kolektor dilepas (${remove.join(', ')})`);
     return { added: 0, removed: remove.length };

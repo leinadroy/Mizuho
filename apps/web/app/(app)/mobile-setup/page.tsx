@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { SETTING_GROUPS, settingInfo, type MobileSetting, type SettingInfo } from "@mizuho/shared";
+import { SETTING_GROUPS, settingInfo, type MobileSetting, type SettingInfo, isEditableSettingKey } from "@mizuho/shared";
 import { Forbidden, PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { apiFetch, runAction } from "@/lib/api";
@@ -74,7 +74,7 @@ export default async function MobileSetupPage() {
                     </div>
                   )}
                 </dd>
-                {canEdit && <div className="sm:text-right">{s.masked ? <span className="text-xs text-muted-foreground">Tidak bisa diubah</span> : <SettingEdit s={s} info={info} />}</div>}
+                {canEdit && <div className="sm:text-right">{isEditableSettingKey(s.key) ? <SettingEdit s={s} info={info} /> : <span className="text-xs text-muted-foreground">Tidak bisa diubah</span>}</div>}
               </div>
             ))}
           </dl>

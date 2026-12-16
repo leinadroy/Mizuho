@@ -80,11 +80,49 @@ export interface LkhContractRow {
   paid: number | null;
   receiptNo: string | null;
   visited: boolean;
+  /** Panjang SPV_comments (trim); null bila belum ada baris rvcoll. */
+  spvCommentLen: number | null;
+}
+
+/** Surat peringatan (vmf_in_sp_detail) satu kontrak LKH. */
+export interface LkhSpLetter {
+  letterNo: string;
+  cldNo: string | null;
+  sentDate: string | null;
+  remarks: string;
+}
+
+/** Isi popup Kronologi/SP satu kontrak LKH (LKHDetailPopup lama). */
+export interface LkhComment {
+  lkhNo: string;
+  contractNo: string;
+  custName: string | null;
+  /** LKH sudah APP: tidak bisa diubah. */
+  approved: boolean;
+  /** Kontrak ada di vmf_in_lkh_detail (dikunjungi). */
+  visited: boolean;
+  /** Ada baris vmf_trn_rvcoll_comment (tanpa itu belum bisa diisi dari Mizuho). */
+  hasRow: boolean;
+  /** WEBMON_SPV_COMMENT_MIN_CHAR (default 40). */
+  minChar: number;
+  notes: string | null;
+  spvComment: string | null;
+  whoMet: string | null;
+  delqCode: string | null;
+  classCode: string | null;
+  actionPlan: string | null;
+  promiseDate: string | null;
+  revisitDate: string | null;
+  newPhone: string | null;
+  sp: LkhSpLetter | null;
+  spk: LkhSpLetter | null;
 }
 
 export interface LkhDetail {
   header: LkhRow;
   contracts: LkhContractRow[];
+  /** WEBMON_SPV_COMMENT_MIN_CHAR (default 40). */
+  spvMinChar: number;
 }
 
 export const CC_STATUSES = ['ON_PROGRESS', 'NEED_APPROVAL', 'APPROVED'] as const;

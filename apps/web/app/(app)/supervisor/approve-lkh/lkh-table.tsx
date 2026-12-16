@@ -9,6 +9,7 @@ import { RecordCard } from "@/components/data-table/record-card";
 import { fmtDate, fmtLocal } from "@/lib/format";
 import { useMemo } from "react";
 import { ApproveLkhButton, type ApproveMode } from "./approve-button";
+import { ReopenBatchButton } from "./reopen-button";
 import { dataStatusLabel, LkhStatusBadge } from "./lkh-status";
 
 const sort = sortable<LkhRow>;
@@ -33,7 +34,9 @@ const columnsFor = (mode: ApproveMode): ColumnDef<LkhRow, unknown>[] => [
   { accessorKey: "dataStatus", header: "Kirim ke Inti", enableSorting: false, cell: ({ row }) => dataStatusLabel(row.original.dataStatus) },
   {
     id: "action", header: "", enableSorting: false,
-    cell: ({ row }) => (row.original.status === "NEED_APPROVAL" ? <ApproveLkhButton lkhNo={row.original.lkhNo} mode={mode} size="sm" /> : null),
+    cell: ({ row }) => (row.original.status === "NEED_APPROVAL" ? (
+      <div className="flex gap-1.5"><ApproveLkhButton lkhNo={row.original.lkhNo} mode={mode} size="sm" /><ReopenBatchButton lkhNo={row.original.lkhNo} mode={mode} /></div>
+    ) : null),
   },
 ];
 

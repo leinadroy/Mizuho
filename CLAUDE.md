@@ -63,8 +63,8 @@ its old TLS) keeps the old `mizuho` copy as a backup (its URL is commented in `.
   queried for the rows of the current page.
 - Legacy writes are limited to the features below. All legacy writes go through `LegacyDbService.update(feature, …)` (UPDATE/INSERT only, never DELETE, one transaction). It refuses unless the feature
   is listed in `LEGACY_WRITE_ENABLED` in `apps/api/.env` (comma list: `arh`, `mobile-setup`, `users`, `cancel-receipt`,
-  `reconcile`, `approve-cc`, `approve-skt`, `approve-lkh`; `true` = all, `false` = none). Local value: `arh,mobile-setup,users`
-  (user, 2026-12-15). cancel-receipt and reconcile stay off (their rules were inferred from data, not confirmed by the
+  `reconcile`, `lkh-comment`, `approve-cc`, `approve-skt`, `approve-lkh`; `true` = all, `false` = none). Local value: `arh,mobile-setup,users,lkh-comment`
+  (user, 2026-12-15; lkh-comment 2026-12-16). cancel-receipt and reconcile stay off (their rules were inferred from data, not confirmed by the
   legacy vendor): never turn them on or test a real write without the user saying so.
   Approve LKH/CC/SKT are NOT in `.env`: their switch is the Mizuho table `AppWriteSwitch` (Prisma `WriteSwitch`, no row =
   locked), toggled with Buka/Kunci at Security → Saklar Approve (`/security/write-switches`, menu key `write-switches`,
@@ -89,13 +89,29 @@ its old TLS) keeps the old `mizuho` copy as a backup (its URL is commented in `.
     `vmf_trn_reconcile`: Cash_Amount = receipt amount, diff_value = cashier's amount (int), Remarks = note (required
     when they differ), IS_OBLIGATION/IS_BYTG '1' when receipt > ambc, Data_Status 'HOLD', Parameter 'Reconcile'; then
     `vmf_in_lkh_header.Flag_Recon = 1`; one transaction. VMF_INBOUND_PAYMENT sends it once the LKH is APP.
-  - Mobile Setup: `PUT /mobile-setup/:key` {value1, value2, value3} (edit right on `mobile-setup`), checked per kind
-    (`checkSettingValue`), sets lastupdate_timestamp; secret keys can't be changed; no new keys.
+  - Re Open Batch (`POST /supervisor/lkh/:lkhNo/reopen`, approve-lkh switch): close_batch='N' (Mizuho adds: only
+    when close_batch='Y' and not APP). Cancel SKT (`POST /supervisor/skt/cancel`, approve-skt switch, ON PROGRESS only):
+    header extends='stop' VAL/HOLD (INSERT if missing), collateral repo_status 'Failed', remarks 'Cancel SKT from web',
+    VAL/HOLD (INSERT from vmf_out_skt_collateral if missing). Web: `components/confirm-write-button.tsx`.
+  - Cash/Bank (`POST /cashier/reconcile/lkh/:lkhNo/contracts/:contractNo/cash-bank`, feature `reconcile`, LKH not APP):
+    cash_bank '1'↔'2' + date_change_cb. Empty cash_bank = BANK when the contract is in vmf_trn_transfer, else CASH
+    (list, dialog and print use this). Reconcile list: Amount (kasir) = diff_value, Difference = receipt − diff_value.
+    Tanda Terima: read-only page `app/print/tanda-terima/[lkhNo]` (outside the app shell, browser print → PDF) from
+    `GET /cashier/reconcile/lkh/:lkhNo/receipt`, only when Flag_Recon=1.
+  - Komentar Supervisor (`modules/supervisor/lkh-comment.service.ts`, feature `lkh-comment`, as legacy LKHDetailPopup):
+    `GET/PUT /supervisor/lkh/:lkhNo/contracts/:contractNo/comment` (edit right on `approve-lkh`), LKH not APP, existing
+    rvcoll row only (no INSERT yet). Needs SPV_comments ≥ WEBMON_SPV_COMMENT_MIN_CHAR, kronologi notes present when
+    visited, SP/SPK remarks when a letter exists; writes SPV_comments and `vmf_in_sp_detail.remarks` + lastupdate_*.
+    Web: Kronologi dialog in the "Komentar SPV" column of `supervisor/approve-lkh/[lkhNo]` (always viewable).
+  - Mobile Setup: `PUT /mobile-setup/:key` {value1} (edit right on `mobile-setup`), only the legacy keys in
+    `EDITABLE_SETTING_KEYS` (value1 only, value2/3 kept; user 2026-12-16), checked per kind (`checkSettingValue`), sets
+    lastupdate_timestamp; secret keys (incl. DEFAULT_PASSWORD) can't be changed; no new keys.
   - User Access Manager (`modules/administrator/legacy-users.service.ts`): `POST /administrator/users` adds a user for an
     employee in `vmf_mst_employee` without one (user_id = coll_nik = NIK, name/branch from the master, password =
     DEFAULT_PASSWORD copied inside the INSERT so Mizuho never reads it); `PUT /administrator/users/:userId` edits name,
-    email, branch, phone, jabatan, role, supervisor (SPV/ARH, or the one already on record), status;
-    `POST …/reset-failed` sets failed_attempt = 0. Email "-" is accepted (96 legacy users use it).
+    email, branch, phone, role, supervisor (SPV/ARH, or the one already on record), status; jabatan is always the
+    role's `mc_mst_user_role.description` in capitals, as in the legacy app (user 2026-12-16; SPU keeps its jabatan);
+    `POST …/reset-failed` sets failed_attempt = NULL. New users keep DEFAULT_PASSWORD (user 2026-12-16). Email "-" is accepted (96 legacy users use it).
   - Approve LKH: `POST /supervisor/lkh/:lkhNo/approve` (edit right on `approve-lkh`), all contracts as if ticked:
     needs close_batch='Y', not APP, (Flag_Recon=1 OR all AC=0 OR no pending cancel request, legacy logic as is) and
     SPV_comments ≥ WEBMON_SPV_COMMENT_MIN_CHAR (default 40) on every receipt row; sets App_Status='APP',
@@ -103,10 +119,10 @@ its old TLS) keeps the old `mizuho` copy as a backup (its URL is commented in `.
     real approve without the user saying so. Web: `GET /supervisor/write-status` picks the button mode (off / no-access / on).
   - Edit Collectors ARH: `GET /administrator/arh/:nik/collectors` lists only the CRCs now under that ARH;
     `PUT /administrator/arh/:nik/collectors` (edit right on `arh`) takes the NIKs that stay. Removed ones get
-    spv_nik/spv_name blanked plus lastupdate_by/timestamp. Remove only (user, 2026-12-15): a NIK not already under the
+    spv_nik/spv_name = NULL (as legacy) plus lastupdate_by/timestamp. Remove only (user, 2026-12-15): a NIK not already under the
     ARH is refused, so nothing is added or moved from another ARH. Web: `administrator/arh/[nik]/edit`.
   - Edit ARH data: `PUT /administrator/arh/:nik/profile` (edit right on `arh`, feature `arh`) updates coll_name, email_addr,
-    empl_branch (must exist in vmf_mst_branch), mobile_phone, jabatan and user_status (inactive = 'N'; active keeps ''/NULL,
+    empl_branch (must exist in vmf_mst_branch), mobile_phone, jabatan (= ARH role description) and user_status (inactive = 'N'; active keeps ''/NULL,
     'N' becomes ''). A new name is also written to spv_name of users with spv_nik = the ARH. NIK, user_id, user_type and
     passwords are never changed. Web: `administrator/arh/[nik]/profile` (Edit button next to Edit Collectors).
   Never select the password columns of `mc_mst_users` (`user_pwd`, `encrypted_pwd`), with two exceptions: the login check above and

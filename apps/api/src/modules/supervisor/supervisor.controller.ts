@@ -1,10 +1,11 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { canView, CASHIER_KEYS, DASHBOARD_KEYS, REPORT_KEYS, SUPERVISOR_KEYS } from '@mizuho/shared';
 import { CurrentUser, Menu } from '../../common/decorators.js';
 import { legacyWriteEnabled } from '../../legacy/legacy-db.service.js';
 import type { AuthUser } from '../auth/auth.types.js';
-import { ApproveCcDto, ApproveSktDto, CancelRequestDto, PositionQueryDto, SupervisorQueryDto } from './supervisor.dto.js';
+import { ApproveCcDto, ApproveSktDto, CancelRequestDto, LkhCommentDto, PositionQueryDto, SupervisorQueryDto } from './supervisor.dto.js';
+import { LkhCommentService } from './lkh-comment.service.js';
 import { ReceiptCancelService } from './receipt-cancel.service.js';
 import { SupervisorService } from './supervisor.service.js';
 
@@ -16,7 +17,48 @@ import { SupervisorService } from './supervisor.service.js';
 @ApiBearerAuth()
 @Controller('supervisor')
 export class SupervisorController {
-  constructor(private readonly service: SupervisorService, private readonly cancel: ReceiptCancelService) {}
+  constructor(
+    private readonly service: SupervisorService,
+    private readonly cancel: ReceiptCancelService,
+    private readonly comment: LkhCommentService,
+  ) {}
+
+  /** Apakah simpan komentar Supervisor LKH sudah diaktifkan (fitur `lkh-comment`). */
+  @Get('lkh-comment/write-status')
+  @Menu('approve-lkh')
+  commentWriteStatus() {
+    return this.comment.writeStatus();
+  }
+
+  /** Re Open Batch satu LKH (hak ubah Approve LKH; saklar Approve LKH). */
+  @Post('lkh/:lkhNo/reopen')
+  @HttpCode(200)
+  @Menu('approve-lkh')
+  reopenBatch(@Param('lkhNo') lkhNo: string, @CurrentUser() user: AuthUser) {
+    return this.service.reopenBatch(lkhNo, user.username);
+  }
+
+  /** Cancel SKT untuk jaminan On Progress (hak ubah Approve SKT; saklar Approve SKT). */
+  @Post('skt/cancel')
+  @HttpCode(200)
+  @Menu('approve-skt')
+  cancelSkt(@Body() body: ApproveSktDto, @CurrentUser() user: AuthUser) {
+    return this.service.cancelSkt(body.sktNo, body.collateralNo, user.username);
+  }
+
+  /** Komentar Supervisor / kronologi / SP satu kontrak LKH. */
+  @Get('lkh/:lkhNo/contracts/:contractNo/comment')
+  @Menu('approve-lkh')
+  lkhComment(@Param('lkhNo') lkhNo: string, @Param('contractNo') contractNo: string) {
+    return this.comment.get(lkhNo, contractNo);
+  }
+
+  /** Simpan komentar Supervisor (+ remarks SP/SPK), hak ubah menu Approve LKH. */
+  @Put('lkh/:lkhNo/contracts/:contractNo/comment')
+  @Menu('approve-lkh')
+  saveLkhComment(@Param('lkhNo') lkhNo: string, @Param('contractNo') contractNo: string, @Body() body: LkhCommentDto, @CurrentUser() user: AuthUser) {
+    return this.comment.save(lkhNo, contractNo, body, user.username);
+  }
 
   /** Pilihan filter (dipakai juga oleh halaman Cashier) cabang & kolektor; untuk user yang boleh melihat minimal satu halaman Supervisor. */
   @Get('options')

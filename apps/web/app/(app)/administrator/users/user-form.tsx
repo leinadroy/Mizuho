@@ -65,7 +65,8 @@ function CommonFields<T extends Common>({ control, register, errors, options, di
       </Field>
       <Field data-invalid={!!errors.jabatan}>
         <FieldLabel htmlFor="jabatan">Jabatan</FieldLabel>
-        <Input id="jabatan" aria-invalid={!!errors.jabatan} {...r("jabatan")} />
+        <Input id="jabatan" readOnly tabIndex={-1} className="bg-muted/50" placeholder="Otomatis dari role" {...r("jabatan")} />
+        <FieldDescription>Diisi otomatis dari nama role saat disimpan, seperti aplikasi lama.</FieldDescription>
         <FieldError errors={[errors.jabatan]} />
       </Field>
     </>

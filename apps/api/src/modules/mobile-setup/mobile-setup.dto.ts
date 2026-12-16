@@ -6,10 +6,4 @@ import type { MobileSettingInput } from '@mizuho/shared';
 export class MobileSettingDto implements MobileSettingInput {
   @ApiProperty() @IsString() @MaxLength(600)
   value1!: string;
-
-  @ApiProperty() @IsString() @MaxLength(600)
-  value2!: string;
-
-  @ApiProperty() @IsString() @MaxLength(255)
-  value3!: string;
 }

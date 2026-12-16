@@ -72,7 +72,7 @@ export class ApproveCcDto {
 }
 
 export class ApproveSktDto {
-  @ApiProperty() @IsString() @MaxLength(50)
+  @ApiProperty() @IsString() @MaxLength(60)
   sktNo!: string;
 
   @ApiProperty() @IsString() @MaxLength(50)
@@ -86,6 +86,18 @@ export class ReceiptKeyDto {
 
   @ApiProperty() @IsString() @MaxLength(50)
   contractNo!: string;
+}
+
+export class LkhCommentDto {
+  @ApiProperty({ description: 'Komentar Supervisor (SPV_comments), minimal WEBMON_SPV_COMMENT_MIN_CHAR karakter' })
+  @IsString() @MaxLength(2000)
+  spvComment!: string;
+
+  @ApiPropertyOptional({ description: 'Remarks SP (wajib bila ada SP)' }) @IsOptional() @IsString() @MaxLength(255)
+  spRemarks?: string;
+
+  @ApiPropertyOptional({ description: 'Remarks SPK (wajib bila ada SPK)' }) @IsOptional() @IsString() @MaxLength(255)
+  spkRemarks?: string;
 }
 
 export class CancelRequestDto extends ReceiptKeyDto {

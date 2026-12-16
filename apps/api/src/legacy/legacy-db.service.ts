@@ -66,7 +66,7 @@ export function nextDay(iso: string): string {
  * tabel AppWriteSwitch (tombol Buka/Kunci di Security → Saklar Approve; tanpa baris = terkunci). Statusnya disimpan di
  * memori oleh WriteSwitchService dan dibaca ulang dari database sebelum setiap tulis.
  */
-export type LegacyWriteFeature = WriteSwitchFeature | 'arh' | 'mobile-setup' | 'users' | 'cancel-receipt' | 'reconcile';
+export type LegacyWriteFeature = WriteSwitchFeature | 'arh' | 'mobile-setup' | 'users' | 'cancel-receipt' | 'reconcile' | 'lkh-comment';
 
 const openSwitches = new Set<string>();
 let switchLoader: (() => Promise<Set<string>>) | undefined;

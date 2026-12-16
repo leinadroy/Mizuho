@@ -9,3 +9,10 @@ export async function approveDoc(kind: "cc" | "skt", keys: { ccId: string; contr
   if (res.ok) revalidatePath(`/supervisor/approve-${kind}`);
   return res;
 }
+
+/** Cancel SKT untuk jaminan On Progress; saklar Approve SKT. */
+export async function cancelSkt(sktNo: string, collateralNo: string) {
+  const res = await runAction(() => apiFetch("/supervisor/skt/cancel", { method: "POST", json: { sktNo, collateralNo } }));
+  if (res.ok) revalidatePath("/supervisor/approve-skt");
+  return res;
+}

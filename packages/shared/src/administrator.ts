@@ -68,7 +68,8 @@ export interface ArhProfile {
   active: boolean;
 }
 
-export type ArhProfileInput = Omit<ArhProfile, 'nik' | 'userId'>;
+/** `jabatan` diabaikan API: selalu = deskripsi role ARH. */
+export type ArhProfileInput = Omit<ArhProfile, 'nik' | 'userId' | 'jabatan'> & { jabatan?: string };
 
 export interface ArhSaveResult {
   added: number;
@@ -120,7 +121,8 @@ export interface LegacyUserProfile {
   failedAttempt: number;
 }
 
-export type LegacyUserInput = Omit<LegacyUserProfile, 'userId' | 'nik' | 'failedAttempt' | 'spvName'>;
+/** `jabatan` diabaikan API: selalu = deskripsi role. */
+export type LegacyUserInput = Omit<LegacyUserProfile, 'userId' | 'nik' | 'failedAttempt' | 'spvName' | 'jabatan'> & { jabatan?: string };
 
 /** Tambah user: karyawan dari master karyawan (NIK, nama, cabang diambil dari sana) + isian lainnya. */
 export interface LegacyUserCreate {
@@ -128,7 +130,8 @@ export interface LegacyUserCreate {
   role: string;
   email: string;
   mobilePhone: string;
-  jabatan: string;
+  /** Diabaikan API: selalu = deskripsi role. */
+  jabatan?: string;
   spvNik: string;
 }
 
